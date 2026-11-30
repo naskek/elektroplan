@@ -44,9 +44,15 @@ function estimateCables(host,model,editable){
  }
  const routes=model.cables.shared.parts.filter(p=>p.ids.length>1),d=eDetails(host,'Společné úseky zakreslených kabelů ('+routes.length+')');
  eText(d,'p','Unikátní půdorysná trasa: '+(model.cables.unique==null?'neznámá':fmt(model.cables.unique)+' m')+' · z toho společná: '+(model.cables.common==null?'neznámá':fmt(model.cables.common)+' m'));
- for(const part of routes)eText(d,'p',fmt(part.length*meters)+' m × '+part.ids.length+' kabelů · '+part.ids.map(id=>'K-'+id).join(', ')+' = '+fmt(part.length*meters*part.ids.length)+' m kabelu');
+ eText(d,'p','Součet vodorovných délek jednotlivých kabelů (bez rezervy): '+(model.cables.horizontalCable==null?'neznámý':fmt(model.cables.horizontalCable)+' m'));
+ for(const part of routes){
+  const length=meters==null?'neznámá délka':fmt(part.length*meters)+' m';
+  const sum=meters==null?'neznámá délka kabelů':fmt(part.length*meters*part.ids.length)+' m kabelu';
+  eText(d,'p',length+' × '+part.ids.length+' kabelů · '+part.ids.map(id=>'K-'+id).join(', ')+' = '+sum+' · '+part.cables.map(c=>c.count+'× '+c.cable).join(', '));
+ }
  eText(d,'p','Pouze přesné vodorovné a svislé souběhy v rovině. Křížení se nezapočte jako společná délka. Neurčuje způsob uložení ani šířku drážky.','loadMuted');
- if(items.some(a=>a.type==='route'&&a.circuit&&circuits.some(c=>c.id===(a.circuitId??a.id)&&CircuitEngine.coverage(c,items).remaining.length)))eText(host,'p','Některé ruční trasy jsou neúplné. Chybějící úseky nejsou přičteny.','warn');
+ if(model.cables.rows.some(r=>r.key.startsWith('missing-route:')))eText(host,'p','Některé ruční trasy jsou neúplné. Chybějící úseky mají neznámou délku; součty zahrnují pouze známou část.','warn');
+ if(model.cables.staleRoutes)eText(host,'p',model.cables.staleRoutes+' tras vyžaduje kontrolu po změně schématu. Jejich původní délky jsou pouze orientační.','warn');
 }
 function estimatePanel(host,model){
  eText(host,'h3','Rozvaděče – vybraná předběžná konfigurace');
