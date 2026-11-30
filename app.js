@@ -1,6 +1,7 @@
 
 'use strict';const $=id=>document.getElementById(id),svg=$('plan'),ns='http://www.w3.org/2000/svg';let dimensionOffsets=Object.create(null),hiddenDimensions=new Set(),selectedDimension=null,dimensionDrag=null,dimensionViews=[],componentDrag=null,switchPlan=null,applianceDraft=null;let selectedId=null,selectedSide=null,chooserTool=null;let manual=false,hoverPoint=null,dragOrigin=null,skipClick=false,doorSide=1;let workflowStep='plan';let viewport={x:0,y:0,z:1},panDrag=null,spacePan=false,focusedCircuitId=null;let w=1000,h=700,tool='scale',meters=null,calibration=null,pending=[],items=[],img=null,source=null,angle=0,seq=0;const labels={panel:'Rozvaděč',appliance:'Spotřebič',outlet:'Kabelový vývod',socket:'Zásuvka 230 V',socket2:'Dvojzásuvka',socket3:'3× zásuvka',socket400:'Zásuvka 400 V',data1:'Datová zásuvka RJ45',data2:'Datová zásuvka 2× RJ45',tv:'TV zásuvka',junction:'Rozvodná krabice',light:'Svítidlo',switch1:'Spínač 1',switch5:'Spínač 5',switch6:'Přepínač 6',switch7:'Přepínač 7',switch66:'Přepínač střídavý dvojitý 6+6',route:'Kabelová trasa',wall:'Stěna',room:'Obdélník stěn',name:'Název místnosti',door:'Dveře',window:'Okno',dimension:'Kóta',select:'Výběr a úpravy',erase:'Guma',guide:'Vodítko',dimMove:'Přesun kót'};function el(tag,attrs,parent){let x=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,v);parent.append(x);return x}const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);const fmt=x=>x.toLocaleString('cs-CZ',{maximumFractionDigits:2});function number(id){const n=Number($(id).value);return Number.isFinite(n)?Math.max(0,id==='reserve'?Math.min(100,n):n):0}function message(s){$('status').textContent=s;if($('lightingDialog').open)$('lightingStatus').textContent=s;if($('circuitDialog').open)$('circuitStatus').textContent=s}const architectural=a=>['wall','room','name','door','window','dimension','guide'].includes(a.type);
 const defaultLighting=()=>({height:2.7,eff:100,uf:.7,mf:.8});
+let roomState=RoomEngine.empty(),roomCache=null;
 let lightingSettings=defaultLighting(),loadSettings=LoadEngine.defaults(),circuits=[],estimateSettings=EstimateEngine.defaults();
 function lightValues(a,eff){const lm=Number.isFinite(a.lumens)&&a.lumens>0?a.lumens:null,w=Number.isFinite(a.watts)&&a.watts>0?a.watts:null;return {lm:lm??(w===null?null:w*eff),w:w??(lm===null?null:lm/eff),lmEstimated:lm===null&&w!==null,wEstimated:w===null&&lm!==null}}
 function lightSummary(area,lux,lights,settings){const values=lights.map(a=>lightValues(a,settings.eff)),sum=values.reduce((n,a)=>n+(a.lm??0),0),watts=values.reduce((n,a)=>n+(a.w??0),0),unknown=values.filter(a=>a.lm===null).length,required=area*lux/(settings.uf*settings.mf),deficit=Math.max(0,required-sum);return {sum,watts,unknown,required,deficit,actual:sum*settings.uf*settings.mf/area,perUnknown:unknown?deficit/unknown:null,estimated:values.filter(a=>a.lmEstimated||a.wEstimated).length}}
@@ -18,20 +19,20 @@ function updateLightingReport(result){
  if(!manual||!result?.rooms?.length){add(host,'Pro výpočet je nutná uzavřená kreslená místnost.');return}
  const names=items.filter(a=>a.type==='name'),lights=items.filter(a=>a.type==='light');
  for(const [i,room] of result.rooms.entries()){
-  const ns=names.filter(a=>result.at(a.p)===room),name=ns[0],title=ns.map(n=>n.name).join(' + ')||'Místnost '+(i+1);
+  const ns=names.filter(a=>a.roomId===room.id&&!a.roomConflict),name=ns[0],title=roomTitle(room.id);
   const d=document.createElement('details');d.open=true;host.append(d);const h=document.createElement('summary');h.textContent=title+' · '+fmt(room.area)+' m²';d.append(h);
   if(ns.length>1){add(d,'Více názvů v jednom prostoru – nejprve opravte hranice.','warn');continue}
-  const height=name?.ceilingHeight??lightingSettings.height,lux=name?.targetLux??defaultLux(name?.name);
-  const ls=lights.filter(a=>result.at(a.p)===room),q=lightSummary(room.area,lux,ls,lightingSettings);
+  const height=roomHeight(room),lux=room.record.targetLux??defaultLux(roomTitle(room.id));
+  const ls=lights.filter(a=>a.roomId===room.id&&!a.roomConflict),q=lightSummary(room.area,lux,ls,lightingSettings);
   add(d,'Výška '+fmt(height)+' m · cíl '+fmt(lux)+' lx');
   add(d,'Potřeba '+fmt(Math.ceil(q.required))+' lm · odhad '+fmt(q.required/lightingSettings.eff)+' W');
   add(d,'Zadaný / odhadnutý tok '+fmt(q.sum)+' lm · '+fmt(q.watts)+' W'+(q.estimated?' (část odhad)':''));
   add(d,'Průměrná osvětlenost ≈ '+fmt(q.actual)+' lx');
   add(d,q.deficit>0?'Chybí '+fmt(Math.ceil(q.deficit))+' lm':'Cíl dosažen (odhad) · rezerva '+fmt(q.sum-q.required)+' lm',q.deficit>0?'warn':'item');
   if(q.unknown)add(d,q.unknown+' bodů bez údajů · doporučeno '+fmt(Math.ceil(q.perUnknown))+' lm / '+fmt(q.perUnknown/lightingSettings.eff)+' W na bod (nezapočteno)');
-  if(name){const ht=lightingField(d,'Výška stropu (m, prázdné = výchozí)',name.ceilingHeight,20),lx=lightingField(d,'Cílová osvětlenost (lx, prázdné = doporučení)',name.targetLux,10000);
-   editorButton(d,'Uložit parametry',()=>{try{const hv=optionalNumber(ht,20),lv=optionalNumber(lx,10000);if(hv!==null&&hv<1)throw Error('Výška musí být nejméně 1 m.');recordChange();name.ceilingHeight=hv;name.targetLux=lv;render()}catch(e){message(e.message)}});
-  }else add(d,'Pro vlastní výšku nebo cíl přidejte název místnosti.','muted');
+  {const ht=lightingField(d,'Výška stropu (m, prázdné = výchozí)',room.record.ceilingHeight,20),lx=lightingField(d,'Cílová osvětlenost (lx, prázdné = doporučení)',room.record.targetLux,10000);
+   editorButton(d,'Uložit parametry',()=>{try{const hv=optionalNumber(ht,20),lv=optionalNumber(lx,10000);if(hv!==null&&hv<1)throw Error('Výška musí být nejméně 1 m.');recordChange();room.record.ceilingHeight=hv;room.record.targetLux=lv;if(name){name.ceilingHeight=hv;name.targetLux=lv;}render()}catch(e){message(e.message)}});
+  }
   if(ls.length){
    const detail=document.createElement('details'),head=document.createElement('summary');head.textContent='Svítidla ('+ls.length+')';detail.append(head);d.append(detail);
    for(const a of ls){const row=document.createElement('div');row.className='connectionRoom';detail.append(row);add(row,elementMark(a),'item');
@@ -46,10 +47,10 @@ function updateLightingReport(result){
   editorButton(d,'Rozmístit nové body',()=>{try{const count=optionalNumber(qty,100),flux=optionalNumber(unit,10000000);if(!Number.isInteger(count))throw Error('Zadejte počet 1–100.');const pts=proposeLightPoints(room,result,count,ls.map(a=>a.p));if(pts.length!==count)throw Error('Nelze navrhnout rozmístění. Umístěte body ručně.');recordChange();for(const p of pts)items.push({id:++seq,type:'light',p,lumens:flux,watts:null});render();message('Přidáno '+count+' svítidel; stávající body se nezměnily.')}catch(e){message(e.message)}});
  }
  for(const n of names.filter(a=>!result.at?.(a.p)))add(host,n.name+': chybí uzavřená plocha.','warn');
- const unassigned=lights.filter(a=>!result.at?.(a.p)).length;if(unassigned)add(host,unassigned+' svítidel mimo uzavřené místnosti.');
+ const unassigned=lights.filter(a=>a.roomId==null||a.roomConflict).length;if(unassigned)add(host,unassigned+' svítidel mimo uzavřené místnosti.');
  add(host,'Orientační průměr a geometrické rozmístění; bez ověření rovnoměrnosti, úhlu vyzařování a normových hodnot.','muted');
 }
-$('openLighting').onclick=()=>{syncLightingSettings();$('lightingStatus').textContent='';$('lightingDialog').showModal();updateLightingReport(manual?roomAreas(segments(items)):null)};
+$('openLighting').onclick=()=>{syncLightingSettings();$('lightingStatus').textContent='';$('lightingDialog').showModal();updateLightingReport(manual?projectRooms():null)};
 $('closeLighting').onclick=()=>$('lightingDialog').close();
 function syncMode(){
   $('manualTools').hidden=!manual;$('areaReport').hidden=!manual;$('imageTools').hidden=manual||!img;
@@ -77,7 +78,7 @@ $('newPlan').onclick=()=>{
   const a=blankSize($('blankWidth').value),b=blankSize($('blankHeight').value);
   if(a===null||b===null){message('Zadejte rozměry pracovní plochy od 1000 do 100000 mm.');return}
   if((img||items.length||pending.length)&&!confirm('Vytvořit nový půdorys? Neuložené změny budou ztraceny.'))return;
-  clearSelection();estimateSettings=EstimateEngine.defaults();loadSettings=LoadEngine.defaults();syncLoadSettings();lightingSettings=defaultLighting();syncLightingSettings();manual=true;w=a;h=b;img=null;source=null;angle=0;meters=.01;calibration=null;items=[];circuits=[];seq=0;pending=[];dimensionOffsets=Object.create(null);hiddenDimensions=new Set();$('allDimensions').checked=false;$('showGaps').checked=false;resetHistory();drawBackground();setTool('room');
+  clearSelection();estimateSettings=EstimateEngine.defaults();loadSettings=LoadEngine.defaults();syncLoadSettings();lightingSettings=defaultLighting();syncLightingSettings();manual=true;w=a;h=b;img=null;source=null;angle=0;meters=.01;calibration=null;items=[];roomState=RoomEngine.empty();roomCache=null;circuits=[];seq=0;pending=[];dimensionOffsets=Object.create(null);hiddenDimensions=new Set();$('allDimensions').checked=false;$('showGaps').checked=false;resetHistory();drawBackground();setTool('room');
 };
 $('newDefault').onclick=()=>$('newPlan').click();
 $('upload').onclick=()=>$('file').click();
@@ -238,29 +239,82 @@ function roomAreas(segs){
   const rooms=[];let index=0;
   for(let start=0;start<cells.length;start++){
     if(cells[start])continue;
-    const queue=[start];cells[start]=2;let area=0,perimeter=0,outer=false,largest=0,point=null;const edges=[];index++;
+    const queue=[start];cells[start]=2;let area=0,perimeter=0,outer=false,largest=0,point=null;const edges=[],rects=[];index++;
     for(let k=0;k<queue.length;k++){
       const i=queue[k],x=i%nx,y=Math.floor(i/nx),dx=xs[x+1]-xs[x],dy=ys[y+1]-ys[y],a=dx*dy;
-      ids[i]=index;area+=a;if(a>largest){largest=a;point={x:(xs[x]+xs[x+1])/2,y:(ys[y]+ys[y+1])/2}}
+      rects.push([xs[x],ys[y],xs[x+1],ys[y+1]]);ids[i]=index;area+=a;if(a>largest){largest=a;point={x:(xs[x]+xs[x+1])/2,y:(ys[y]+ys[y+1])/2}}
       for(const [xx,yy,edge] of [[x-1,y,dy],[x+1,y,dy],[x,y-1,dx],[x,y+1,dx]]){
         if(xx<0||yy<0||xx>=nx||yy>=ny){outer=true;continue}
         const j=yy*nx+xx,blocked=xx<x?vertical[y*(nx+1)+x]:xx>x?vertical[y*(nx+1)+x+1]:yy<y?horizontal[y*nx+x]:horizontal[(y+1)*nx+x];if(blocked){perimeter+=edge;if(xx<x)edges.push({axis:'v',fixed:xs[x],lo:ys[y],hi:ys[y+1],inward:1});else if(xx>x)edges.push({axis:'v',fixed:xs[x+1],lo:ys[y],hi:ys[y+1],inward:-1});else if(yy<y)edges.push({axis:'h',fixed:ys[y],lo:xs[x],hi:xs[x+1],inward:1});else edges.push({axis:'h',fixed:ys[y+1],lo:xs[x],hi:xs[x+1],inward:-1});}else if(cells[j]===0){cells[j]=2;queue.push(j)}
       }
     }
-    if(!outer)rooms.push({id:index,area:area/10000,perimeter:perimeter/100,point,edges:mergeRoomEdges(edges)});
+    if(!outer){rects.sort((a,b)=>a[1]-b[1]||a[3]-b[3]||a[0]-b[0]);for(let j=rects.length-1;j>0;j--){const a=rects[j-1],b=rects[j];if(a[1]===b[1]&&a[3]===b[3]&&a[2]===b[0]){a[2]=b[2];rects.splice(j,1)}}rooms.push({id:index,rects,area:area/10000,perimeter:perimeter/100,point,edges:mergeRoomEdges(edges)});}
   }
   function at(p){const x=xs.findIndex((v,i)=>i<nx&&p.x>=v&&p.x<xs[i+1]),y=ys.findIndex((v,i)=>i<ny&&p.y>=v&&p.y<ys[i+1]);return x<0||y<0?null:rooms.find(r=>r.id===ids[y*nx+x])||null}
   return {rooms,at,reason:''};
 }
+function projectRooms(segs=segments(items)){
+ const key=JSON.stringify(segs);
+ if(!roomCache||roomCache.key!==key||roomCache.state!==roomState){
+  const raw=manual?roomAreas(segs):{rooms:[],at:()=>null,reason:''};
+  const result=RoomEngine.reconcile(raw,roomState,items,segs);roomCache={key,state:roomState,result};
+ }
+ // Membership must also update when a symbol is added or moved, without detecting geometry again.
+ const raw=roomCache.result;
+ RoomEngine.sync(raw,roomState,items,segs);
+ return raw;
+}
+function roomTitle(id){const r=roomState.rooms.find(r=>r.id===id);return r?.name||'Místnost '+id}
+function roomHeight(r){return r.record.ceilingHeight??lightingSettings.height}
+function assignRoom(a,id){recordChange();a.roomId=id;a.roomMode='manual';delete a.roomConflict;if(id===null)a.roomConflict='outside';render();if(selectedId===a.id)selectObject(a.id);else if(a.type==='name')showRoomReport();message('Místnost byla přiřazena.');}
+function roomAssignment(host,a,compact=false){
+ const result=roomCache?.result||projectRooms();if(compact){const d=document.createElement('details'),sm=document.createElement('summary');sm.textContent=a.roomConflict?'Přiřadit místnost':'Místnost: '+roomTitle(a.roomId);d.append(sm);d.open=!!a.roomConflict;host.append(d);host=d;}
+ const l=document.createElement('label');l.textContent='Místnost';const sel=document.createElement('select');sel.setAttribute('aria-label','Místnost '+(elementMark(a)||a.id));
+ for(const [id,title] of [[null,'Nezařazeno'],...result.rooms.map(r=>[r.id,'M'+r.id+' · '+roomTitle(r.id)+' · '+fmt(r.area)+' m²'])]){const o=document.createElement('option');o.value=id??'';o.textContent=title;sel.append(o)}
+ sel.value=a.roomConflict?'':a.roomId??'';l.append(sel);host.append(l);
+ sel.onchange=()=>assignRoom(a,sel.value===''?null:Number(sel.value));
+ if(a.roomConflict&&a.roomId!=null)editorButton(host,'Ponechat nezařazeno',()=>assignRoom(a,null));
+ if(a.roomConflict){const p=document.createElement('small');p.className='warn';p.textContent=(a.roomId!=null?'Původně: '+roomTitle(a.roomId)+'. ':'')+({split:'Místnost byla rozdělena.',merge:'Místnosti byly sloučeny.',missing:'Místnost již není rozpoznána.',position:'Bod je mimo původní místnost.',boundary:'Bod leží na hranici místností.',outside:'Bez místnosti.'}[a.roomConflict])+' Zvolte místnost.';host.append(p)}
+}
+function planDraftReasons(){
+ const result=projectRooms(),reasons=[];
+ if(!meters)reasons.push('chybí měřítko');
+ if(!result.rooms.length)reasons.push('chybí uzavřené místnosti');
+ if(result.reason)reasons.push(result.reason);
+ const edges=result.rooms.flatMap(r=>r.edges);
+ const open=manual&&segments(items).some(s=>{const axis=s.a.y===s.b.y?'h':'v',fixed=axis==='h'?s.a.y:s.a.x,lo=Math.min(axis==='h'?s.a.x:s.a.y,axis==='h'?s.b.x:s.b.y),hi=Math.max(axis==='h'?s.a.x:s.a.y,axis==='h'?s.b.x:s.b.y);const spans=edges.filter(e=>e.axis===axis&&Math.abs(e.fixed-fixed)<1e-6).map(e=>[Math.max(lo,e.lo),Math.min(hi,e.hi)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);let end=lo;for(const [a,b] of spans){if(a>end+1e-6)return true;end=Math.max(end,b);}return end<hi-1e-6;});
+ if(open)reasons.push('některé stěny netvoří uzavřený obrys');
+ if(items.some(a=>a.roomConflict&&(symbolTypes.includes(a.type)||a.type==='appliance'||a.type==='name')))reasons.push('ověřte přiřazení místností');
+ return reasons;
+}
+function showRoomReport(){
+ clearSelection();$('selectionPanel').hidden=false;const host=$('selectionEditor');host.replaceChildren();const result=projectRooms();
+ const title=document.createElement('strong');title.textContent='Místnosti a kontrola půdorysu';host.append(title);
+ const reasons=planDraftReasons(),note=document.createElement('p');note.className=reasons.length?'warn':'muted';note.textContent=reasons.length?'Koncept půdorysu: '+reasons.join('; ')+'.':'Rozpoznáno '+result.rooms.length+' uzavřených místností.';host.append(note);
+ for(const r of result.rooms){const row=document.createElement('p');row.textContent=roomTitle(r.id)+' · '+fmt(r.area)+' m² · '+fmt(r.perimeter)+' m · výška '+fmt(roomHeight(r))+' m';host.append(row);editorButton(host,'Upravit '+roomTitle(r.id),()=>editRoom(r));}
+ for(const a of items.filter(a=>a.type==='name'&&a.roomConflict)){const row=document.createElement('div');row.textContent='Název: '+a.name;host.append(row);roomAssignment(row,a);}
+ const defaults=document.createElement('details'),sm=document.createElement('summary');sm.textContent='Výchozí výška stropu';defaults.append(sm);host.append(defaults);const height=lightingField(defaults,'Výchozí výška (m)',lightingSettings.height,20);editorButton(defaults,'Použít výchozí výšku',()=>{try{const v=optionalNumber(height,20);if(v===null||v<1)throw Error('Výška musí být 1 až 20 m.');recordChange();lightingSettings.height=v;syncLightingSettings();render();showRoomReport();}catch(e){message(e.message)}});
+ const count=items.filter(a=>a.roomConflict&&(symbolTypes.includes(a.type)||a.type==='appliance')).length;
+ if(count)editorButton(host,'Přiřadit '+count+' prvků v Zakázka',()=>{navigateWorkflow('report');render()});
+}
+function editRoom(r){
+ clearSelection();$('selectionPanel').hidden=false;const host=$('selectionEditor');host.replaceChildren();
+ const title=document.createElement('strong');title.textContent=roomTitle(r.id)+' · '+fmt(r.area)+' m² · '+fmt(r.perimeter)+' m';host.append(title);
+ const l=document.createElement('label');l.textContent='Název místnosti';const n=document.createElement('input');n.value=roomTitle(r.id);n.maxLength=80;n.setAttribute('aria-label','Název místnosti');l.append(n);host.append(l);
+ const ht=lightingField(host,'Výška stropu (m, prázdné = výchozí)',r.record.ceilingHeight,20);
+ editorButton(host,'Přehled místností',showRoomReport);
+ editorButton(host,'Uložit místnost',()=>{try{const hv=optionalNumber(ht,20);if(!n.value.trim()||hv!==null&&hv<1)throw Error('Zkontrolujte název a výšku místnosti.');recordChange();r.record.name=n.value.trim();r.record.ceilingHeight=hv;const names=items.filter(a=>a.type==='name'&&a.roomId===r.id&&!a.roomConflict);if(names.length){for(const a of names){a.name=n.value.trim();a.ceilingHeight=hv;}}else items.push({id:++seq,type:'name',name:n.value.trim(),ceilingHeight:hv,p:{...r.point},roomId:r.id,roomMode:'manual'});render();editRoom(projectRooms().rooms.find(x=>x.id===r.id));}catch(e){message(e.message)}});
+}
+
 // Historie dokončených úprav; rozpracované body mají vlastní krok zpět.
 const historyLimit=100,undoStack=[],redoStack=[];let draftRedo=[];
-function snapshot(){return JSON.parse(JSON.stringify({items,seq,meters,calibration,dimensionOffsets,hiddenDimensions:[...hiddenDimensions],lightingSettings,loadSettings,circuits,estimateSettings,reserve:number('reserve')}))}
+function snapshot(){return JSON.parse(JSON.stringify({items,roomState,seq,meters,calibration,dimensionOffsets,hiddenDimensions:[...hiddenDimensions],lightingSettings,loadSettings,circuits,estimateSettings,reserve:number('reserve')}))}
 function pushBounded(stack,state){stack.push(state);if(stack.length>historyLimit)stack.shift()}
 function recordChange(){pushBounded(undoStack,snapshot());redoStack.length=0;draftRedo=[]}
 function resetHistory(){switchPlan=null;undoStack.length=0;redoStack.length=0;draftRedo=[];dimensionDrag=null;cancelComponentDrag()}
 function historyButtons(){$('undo').disabled=!pending.length&&!undoStack.length;$('redo').disabled=!draftRedo.length&&!redoStack.length}
 function restoreSnapshot(state){
-  if(state.reserve!==undefined)$('reserve').value=state.reserve;estimateSettings=state.estimateSettings||EstimateEngine.defaults();loadSettings=state.loadSettings||LoadEngine.defaults();syncLoadSettings();lightingSettings=state.lightingSettings||defaultLighting();syncLightingSettings();items=state.items;circuits=state.circuits||CircuitEngine.migrate(items);seq=Math.max(seq,state.seq);meters=state.meters;calibration=state.calibration;dimensionOffsets=Object.assign(Object.create(null),state.dimensionOffsets||{});hiddenDimensions=new Set(state.hiddenDimensions||[]);
+  if(state.reserve!==undefined)$('reserve').value=state.reserve;estimateSettings=state.estimateSettings||EstimateEngine.defaults();loadSettings=state.loadSettings||LoadEngine.defaults();syncLoadSettings();lightingSettings=state.lightingSettings||defaultLighting();syncLightingSettings();const nextRoomId=roomState.nextId;roomState=state.roomState||RoomEngine.empty();roomState.nextId=Math.max(roomState.nextId,nextRoomId);roomCache=null;items=state.items;circuits=state.circuits||CircuitEngine.migrate(items);seq=Math.max(seq,state.seq);meters=state.meters;calibration=state.calibration;dimensionOffsets=Object.assign(Object.create(null),state.dimensionOffsets||{});hiddenDimensions=new Set(state.hiddenDimensions||[]);
   pending=[];draftRedo=[];switchPlan=null;hoverPoint=null;dragOrigin=null;clearSelection();
   if(calibration)$('known').value=calibration.mm;
   render();drawPreview();
@@ -646,7 +700,7 @@ function finishComponentDrag(e){
 function buildObjectEditor(host,a,side,popup=false){
   host.replaceChildren();const title=document.createElement('strong');title.textContent=(elementMark(a)?elementMark(a)+' · ':'')+labels[a.type];host.append(title);
   if(symbolTypes.includes(a.type)&&meters>0&&a.type!=='appliance'){
-    const room=manual?roomAreas(segments(items)).at?.(a.p):null,bounds=rectangularRoomBounds(room);
+    const room=manual?projectRooms().at?.(a.p):null,bounds=rectangularRoomBounds(room);
     const origin=bounds?{x:bounds.x,y:bounds.y}:{x:0,y:0},scale=meters*1000;
     const hint=document.createElement('p');hint.className='muted';hint.textContent=bounds?'Poloha od levého horního rohu místnosti.':'Poloha od levého horního rohu pracovní plochy.';host.append(hint);
     const field=(caption,value)=>{const l=document.createElement('label');l.textContent=caption;const input=document.createElement('input');input.type='number';input.step='1';input.style.width='100%';input.value=Math.round(value);l.append(input);host.append(l);return input};
@@ -695,6 +749,8 @@ function buildObjectEditor(host,a,side,popup=false){
     const seg=segments([a]).find(s=>s.side===(side??0));
     if(seg){const p=document.createElement('p');p.textContent='Délka: '+fmt(Math.round(dist(seg.a,seg.b)*10))+' mm';host.append(p)}
   }
+  if(symbolTypes.includes(a.type)||a.type==='appliance'||a.type==='name')roomAssignment(host,a);
+  if(a.type==='name'){const r=projectRooms().rooms.find(r=>r.id===a.roomId);if(r)editorButton(host,'Upravit místnost',()=>editRoom(r));}
   if(a.type==='appliance')buildApplianceEditor(host,a);
   if(typeof schemaForItem==='function'&&!architectural(a)){const c=schemaForItem(a);if(c)editorButton(host,'Zobrazit ve schématu',()=>openSchemaCircuit(c.id));if(symbolTypes.includes(a.type)||a.type==='appliance')editorButton(host,'Najít v soupisu Zakázka',()=>findInventoryItem(a.id));}
   if(a.type==='route'&&a.circuit)buildGroupEditor(host,'r:'+CircuitEngine.routePlanId(a));
@@ -726,7 +782,7 @@ function chooseTool(t){
  pending=[];draftRedo=[];switchPlan=null;
  if(['door','window'].includes(t))setTool(t);else if(t==='switch6')setTool(t);else if(t==='appliance')openApplianceWizard();else setTool(t);
 }
-function resetImage(){if(!source)return;estimateSettings=EstimateEngine.defaults();loadSettings=LoadEngine.defaults();syncLoadSettings();lightingSettings=defaultLighting();syncLightingSettings();manual=false;let c=document.createElement('canvas'),ctx=c.getContext('2d');let swap=angle%180!==0;c.width=swap?source.height:source.width;c.height=swap?source.width:source.height;ctx.translate(c.width/2,c.height/2);ctx.rotate(angle*Math.PI/180);ctx.drawImage(source,-source.width/2,-source.height/2);w=c.width;h=c.height;img=c.toDataURL('image/png');drawBackground();items=[];circuits=[];pending=[];meters=null;calibration=null;dimensionOffsets=Object.create(null);hiddenDimensions=new Set();resetHistory();setTool('scale')}
+function resetImage(){if(!source)return;estimateSettings=EstimateEngine.defaults();loadSettings=LoadEngine.defaults();syncLoadSettings();lightingSettings=defaultLighting();syncLightingSettings();manual=false;let c=document.createElement('canvas'),ctx=c.getContext('2d');let swap=angle%180!==0;c.width=swap?source.height:source.width;c.height=swap?source.width:source.height;ctx.translate(c.width/2,c.height/2);ctx.rotate(angle*Math.PI/180);ctx.drawImage(source,-source.width/2,-source.height/2);w=c.width;h=c.height;img=c.toDataURL('image/png');drawBackground();items=[];roomState=RoomEngine.empty();roomCache=null;circuits=[];pending=[];meters=null;calibration=null;dimensionOffsets=Object.create(null);hiddenDimensions=new Set();resetHistory();setTool('scale')}
 $('file').onchange=e=>{let f=e.target.files[0];e.target.value='';if(!f)return;let url=URL.createObjectURL(f),i=new Image();i.onload=()=>{if((manual||items.length||meters||pending.length)&&!confirm('Nahradit podklad a smazat dosavadní prvky?')){URL.revokeObjectURL(url);return}source=i;angle=0;resetImage();URL.revokeObjectURL(url)};i.onerror=()=>{message('Obrázek se nepodařilo načíst.');URL.revokeObjectURL(url)};i.src=url};$('rotate').onclick=()=>{if(!source)return;if((items.length||meters)&&!confirm('Otočením se smažou prvky a měřítko. Pokračovat?'))return;angle=(angle+90)%360;resetImage()};document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>chooseTool(b.dataset.tool));
 
 function clampViewport(v,width=w,height=h){
@@ -1223,8 +1279,8 @@ function drawElectricalLayers(){
   if(tool==='select'){const a=displayed.find(x=>x.id===selectedId&&x.type==='route'&&itemVisible(x));if(a)drawRouteCornerHandles(a,rg,r)}
 }
 function drawDraftElectrical(){const rg=$('routeLayer'),r=Math.max(w,h)/125;if(tool==='switch6'&&switchPlan){const types=switchPlanTypes(switchPlan);for(let i=0;i<pending.length;i++){drawSymbol({type:types[i],p:pending[i]},$('elementLayer'),r);if(i>0&&i<switchPlan.types.length)drawRoute({kind:'lighting',controlLink:true,points:orthogonalControlPoints(pending[i-1],pending[i],preferredControlMode(pending[i-1],pending[i],segments(items)))},rg)}}if(tool==='route'&&pending.length>1)drawRoute({kind:draftKind(),points:orthogonalRoutePoints(pending)},rg);}
-function routeLength(a){return meters===null?null:(a.points.slice(1).reduce((s,p,i)=>s+dist(p,a.points[i]),0)*meters+a.vertical)*(1+number('reserve')/100)}function render(){queueAutosave();updateSharedReport();updateMarkings();updateLoadReport();if(!manual){updateLightingReport(null);updateConnectionReport()}syncViewMode();historyButtons();updateCircuitReport();updateSwitchReport();$('restoreHiddenDimensions').textContent='Zobrazit skryté kóty ('+hiddenDimensions.size+')';$('restoreHiddenDimensions').disabled=!hiddenDimensions.size;dimensionViews=[];$('dimensionLayer').replaceChildren();const guides=$('guides');guides.replaceChildren();if(manual&&$('showGuides').checked)for(const a of items.filter(x=>x.type==='guide'))drawGuide(a,guides);$('clearGuides').disabled=!items.some(a=>a.type==='guide');$('confirmGuide').disabled=tool!=='guide'||!currentGuide();let g=$('drawing'),arch=$('architecture');g.replaceChildren();arch.replaceChildren();const r=Math.max(w,h)/125;function poly(points,color,dashed=false){if(points.length>1)el('polyline',{points:points.map(p=>`${p.x},${p.y}`).join(' '),fill:'none',stroke:color,'stroke-width':r*.25,'stroke-dasharray':dashed?`${r} ${r*.5}`:'none'},g)}if(manual){
-  const textSize=Math.max(6,r*1.2),segs=segments(items),result=roomAreas(segs),openings=items.filter(a=>a.type==='door'||a.type==='window');updateConnectionReport(result,segs);
+function routeLength(a){return meters===null?null:(a.points.slice(1).reduce((s,p,i)=>s+dist(p,a.points[i]),0)*meters+a.vertical)*(1+number('reserve')/100)}function render(){projectRooms();queueAutosave();updateSharedReport();updateMarkings();updateLoadReport();if(!manual){updateLightingReport(null);updateConnectionReport()}syncViewMode();historyButtons();updateCircuitReport();updateSwitchReport();$('restoreHiddenDimensions').textContent='Zobrazit skryté kóty ('+hiddenDimensions.size+')';$('restoreHiddenDimensions').disabled=!hiddenDimensions.size;dimensionViews=[];$('dimensionLayer').replaceChildren();const guides=$('guides');guides.replaceChildren();if(manual&&$('showGuides').checked)for(const a of items.filter(x=>x.type==='guide'))drawGuide(a,guides);$('clearGuides').disabled=!items.some(a=>a.type==='guide');$('confirmGuide').disabled=tool!=='guide'||!currentGuide();let g=$('drawing'),arch=$('architecture');g.replaceChildren();arch.replaceChildren();const r=Math.max(w,h)/125;function poly(points,color,dashed=false){if(points.length>1)el('polyline',{points:points.map(p=>`${p.x},${p.y}`).join(' '),fill:'none',stroke:color,'stroke-width':r*.25,'stroke-dasharray':dashed?`${r} ${r*.5}`:'none'},g)}if(manual){
+  const textSize=Math.max(6,r*1.2),segs=segments(items),result=projectRooms(segs),openings=items.filter(a=>a.type==='door'||a.type==='window');updateConnectionReport(result,segs);
   const label=(x,y,t,color='#475569')=>{el('text',{x,y,fill:color,'font-size':textSize,'text-anchor':'middle','paint-order':'stroke',stroke:'#fff','stroke-width':1.6,'stroke-linejoin':'round'},arch).textContent=t};
   const line=(p,q,color,width)=>el('line',{x1:p.x,y1:p.y,x2:q.x,y2:q.y,stroke:color,'stroke-width':width},arch);
   const dimension=(a,b,offset,rotateLabel=false,key=null)=>{
@@ -1300,15 +1356,18 @@ function routeLength(a){return meters===null?null:(a.points.slice(1).reduce((s,p
   else{
     let total=0;
     for(const [i,room] of result.rooms.entries()){
-      const roomNames=names.filter(a=>result.at(a.p)===room),name=roomNames[0];total+=room.area;
-      const title=roomNames.length?roomNames.map(n=>n.name).join(' + '):'Místnost '+(i+1);
-      add(title+' · '+fmt(room.area)+' m² · '+fmt(room.perimeter)+' m');
-      if($('showAreas').checked){const p=roomNames.length===1?name.p:room.point;label(p.x,p.y+textSize*1.2,fmt(room.area)+' m²'+(roomNames.length>1?' celkem':''),'#0369a1')}
+      const roomNames=names.filter(a=>a.roomId===room.id&&!a.roomConflict),name=roomNames[0];total+=room.area;
+      const title=roomTitle(room.id);
+      add(title+' · '+fmt(room.area)+' m² · '+fmt(room.perimeter)+' m · výška '+fmt(roomHeight(room))+' m');
+      editorButton(areas,'Upravit '+title,()=>editRoom(room));
+      if($('showAreas').checked){const p=roomNames.length===1?name.p:room.point;label(p.x,p.y+textSize*1.2,(roomNames.length?'M'+room.id:roomTitle(room.id))+' · '+fmt(room.area)+' m²'+(roomNames.length>1?' celkem':''),'#0369a1')}
     }
     add('Celkem · '+fmt(total)+' m²');
   }
   const warn=(t)=>{const box=document.createElement('div');box.className='gap-warning';box.textContent=t;warnings.append(box);return box};
-  for(const room of result.rooms){const ns=names.filter(a=>result.at(a.p)===room);if(ns.length>1)warn(ns.map(a=>a.name).join(' + ')+': jeden společný prostor. Zkontrolujte uzavření příček.')}
+  for(const room of result.rooms){const ns=names.filter(a=>a.roomId===room.id&&!a.roomConflict);if(ns.length>1)warn(ns.map(a=>a.name).join(' + ')+': jeden společný prostor. Zkontrolujte uzavření příček.')}
+  const conflicts=items.filter(a=>a.roomConflict&&(symbolTypes.includes(a.type)||a.type==='appliance'||a.type==='name'));
+  if(conflicts.length){const box=warn(conflicts.length+' prvků bez potvrzené místnosti.');editorButton(box,'Přiřadit místnosti',()=>{showWorkflow('report');render()});}
   for(const a of names)if(!result.at?.(a.p))warn(a.name+': popisek není v uzavřené místnosti.');
   if($('showGaps').checked)for(const gap of findWallGaps(segs)){
     const box=warn('Mezera '+fmt(Math.round(gap.distance*10))+' mm ve stěně '+gap.id+'.');
@@ -1316,11 +1375,11 @@ function routeLength(a){return meters===null?null:(a.points.slice(1).reduce((s,p
     el('circle',{cx:gap.p.x,cy:gap.p.y,r:Math.max(4,r*.7),fill:'none',stroke:'#ea580c','stroke-width':2,'vector-effect':'non-scaling-stroke'},$('dimensionLayer'));
     if(items.some(a=>a.id===gap.id&&a.type==='wall')){const b=document.createElement('button');b.textContent='Uzavřít mezeru';b.onclick=()=>repairGap(gap);box.append(b)}
   }
-  for(const a of names)label(a.p.x,a.p.y,a.name);
+  for(const a of names)label(a.p.x,a.p.y,a.name+(a.roomConflict?' · ověřit místnost':''),a.roomConflict?'#b45309':undefined);
 }
 
 if(calibration){poly(calibration.points,'#9333ea',true);let [a,b]=calibration.points;el('text',{x:(a.x+b.x)/2,y:(a.y+b.y)/2-r,fill:'#9333ea','font-size':r*1.7,'text-anchor':'middle'},g).textContent=fmt(calibration.mm)+' mm'}drawElectricalLayers();const rg=$('routeLayer');
-drawDraftElectrical();if(tool!=='route'&&!(tool==='switch6'&&switchPlan))poly(pending,tool==='scale'?'#9333ea':'#0284c7',true);for(let p of pending)el('circle',{cx:p.x,cy:p.y,r:r*.45,fill:'#9333ea'},g);$('scaleOut').textContent=meters?fmt(meters*1000)+' mm/px':'—';$('count').textContent=items.filter(a=>a.type!=='route'&&!architectural(a)).length;let total=0,by=Object.create(null);for(let a of items.filter(a=>a.type==='route')){let l=routeLength(a);if(l!==null){total+=l;by[a.cable]=(by[a.cable]||0)+l}}$('length').textContent=meters===null?'—':fmt(total)+' m';$('totals').replaceChildren();for(let [k,v] of Object.entries(by)){let d=document.createElement('div');d.className='item';d.textContent=k+' · '+fmt(v)+' m';$('totals').append(d)}$('items').replaceChildren();for(let a of items){let d=document.createElement('div');d.className='item';let t=document.createElement('span');t.textContent=(elementMark(a)||a.id)+' · '+(a.type==='route'?(a.controlLink?'Propojovací kabel (odhad) · ':a.circuit?'Okruh '+circuitMark(a)+' · ':'')+routeKinds[routeCategory(a)].label+' · '+a.cable+' · '+fmt(routeLength(a)||0)+' m':a.type==='wall'?labels.wall+' · '+fmt(dist(...a.points)*meters)+' m':a.type==='room'?labels.room+' · '+fmt(Math.abs(a.points[0].x-a.points[1].x)*meters)+' × '+fmt(Math.abs(a.points[0].y-a.points[1].y)*meters)+' m':a.type==='name'?a.name:a.type==='guide'?'Vodítko · '+fmt(a.offset)+' mm · '+(a.axis==='h'?'vodorovné':'svislé'):a.type==='door'||a.type==='window'?labels[a.type]+' · '+fmt(Math.round(a.width*10))+' mm':a.type==='dimension'?'Kóta · '+fmt(Math.round(dist(...dimensionPoints(a))*10))+' mm':a.type==='appliance'?a.name+' · '+(a.powerW==null?'?':fmt(a.powerW/1000))+' kW':a.type==='light'?labels[a.type]+' · '+(lightValues(a,lightingSettings.eff).w===null?'? W':fmt(lightValues(a,lightingSettings.eff).w)+' W'+(lightValues(a,lightingSettings.eff).wEstimated?' (odhad)':'')):labels[a.type]);let b=document.createElement('button');b.textContent='×';b.title='Odstranit';b.onclick=()=>{removeItem(a.id);render()};{t.className='selectable';t.onclick=()=>{if(a.type==='dimension'){const v=dimensionViews.find(v=>v.key==='manual:'+a.id);if(v)selectDimension(v)}else selectObject(a.id)}}if(a.type==='route'&&!a.circuit&&!a.controlLink){const sel=document.createElement('select');sel.className='routeSelect';sel.title='Druh trasy';for(const [k,v] of Object.entries(routeKinds)){const op=document.createElement('option');op.value=k;op.textContent=v.label;sel.append(op)}sel.value=routeCategory(a);sel.onchange=()=>{recordChange();a.kind=sel.value;render()};t.append(sel)}d.append(t,b);$('items').append(d)}}function projectData(){return {verze:15,estimateSettings,okruhy:circuits,posledniId:seq,lightingSettings,loadSettings,rezim:manual?'kresba':'obrazek',podklad:img,rozmery:{sirka:w,vyska:h},meritko:meters,kalibrace:calibration,rezerva:number('reserve'),zobrazeni:{koty:$('autoDimensions').checked,plochy:$('showAreas').checked,krok:number('snap'),body:$('snapNodes').checked,voditka:$('showGuides').checked,kotyOtvoru:$('doorDimensions').checked&&$('windowDimensions').checked,vsechnyKoty:$('allDimensions').checked,kotyDveri:$('doorDimensions').checked,kotyOken:$('windowDimensions').checked,rucniKoty:$('manualDimensions').checked,elektro:$('showElements').checked,spotrebice:$('showAppliances').checked,oznaceni:$('showMarkings').checked,soubehy:$('separateRoutes').checked,svetelne:$('showLighting').checked,zasuvkove:$('showSockets').checked,datove:$('showData').checked,ostatni:$('showOther').checked,mezery:$('showGaps').checked,posunyKot:dimensionOffsets,skryteKoty:[...hiddenDimensions]},prvky:items}}
+drawDraftElectrical();if(tool!=='route'&&!(tool==='switch6'&&switchPlan))poly(pending,tool==='scale'?'#9333ea':'#0284c7',true);for(let p of pending)el('circle',{cx:p.x,cy:p.y,r:r*.45,fill:'#9333ea'},g);$('scaleOut').textContent=meters?fmt(meters*1000)+' mm/px':'—';$('count').textContent=items.filter(a=>a.type!=='route'&&!architectural(a)).length;let total=0,by=Object.create(null);for(let a of items.filter(a=>a.type==='route')){let l=routeLength(a);if(l!==null){total+=l;by[a.cable]=(by[a.cable]||0)+l}}$('length').textContent=meters===null?'—':fmt(total)+' m';$('totals').replaceChildren();for(let [k,v] of Object.entries(by)){let d=document.createElement('div');d.className='item';d.textContent=k+' · '+fmt(v)+' m';$('totals').append(d)}$('items').replaceChildren();for(let a of items){let d=document.createElement('div');d.className='item';let t=document.createElement('span');t.textContent=(elementMark(a)||a.id)+' · '+(a.type==='route'?(a.controlLink?'Propojovací kabel (odhad) · ':a.circuit?'Okruh '+circuitMark(a)+' · ':'')+routeKinds[routeCategory(a)].label+' · '+a.cable+' · '+fmt(routeLength(a)||0)+' m':a.type==='wall'?labels.wall+' · '+fmt(dist(...a.points)*meters)+' m':a.type==='room'?labels.room+' · '+fmt(Math.abs(a.points[0].x-a.points[1].x)*meters)+' × '+fmt(Math.abs(a.points[0].y-a.points[1].y)*meters)+' m':a.type==='name'?a.name:a.type==='guide'?'Vodítko · '+fmt(a.offset)+' mm · '+(a.axis==='h'?'vodorovné':'svislé'):a.type==='door'||a.type==='window'?labels[a.type]+' · '+fmt(Math.round(a.width*10))+' mm':a.type==='dimension'?'Kóta · '+fmt(Math.round(dist(...dimensionPoints(a))*10))+' mm':a.type==='appliance'?a.name+' · '+(a.powerW==null?'?':fmt(a.powerW/1000))+' kW':a.type==='light'?labels[a.type]+' · '+(lightValues(a,lightingSettings.eff).w===null?'? W':fmt(lightValues(a,lightingSettings.eff).w)+' W'+(lightValues(a,lightingSettings.eff).wEstimated?' (odhad)':'')):labels[a.type]);let b=document.createElement('button');b.textContent='×';b.title='Odstranit';b.onclick=()=>{removeItem(a.id);render()};{t.className='selectable';t.onclick=()=>{if(a.type==='dimension'){const v=dimensionViews.find(v=>v.key==='manual:'+a.id);if(v)selectDimension(v)}else selectObject(a.id)}}if(a.type==='route'&&!a.circuit&&!a.controlLink){const sel=document.createElement('select');sel.className='routeSelect';sel.title='Druh trasy';for(const [k,v] of Object.entries(routeKinds)){const op=document.createElement('option');op.value=k;op.textContent=v.label;sel.append(op)}sel.value=routeCategory(a);sel.onchange=()=>{recordChange();a.kind=sel.value;render()};t.append(sel)}d.append(t,b);$('items').append(d)}}function projectData(){projectRooms();return {verze:15,roomState,estimateSettings,okruhy:circuits,posledniId:seq,lightingSettings,loadSettings,rezim:manual?'kresba':'obrazek',podklad:img,rozmery:{sirka:w,vyska:h},meritko:meters,kalibrace:calibration,rezerva:number('reserve'),zobrazeni:{koty:$('autoDimensions').checked,plochy:$('showAreas').checked,krok:number('snap'),body:$('snapNodes').checked,voditka:$('showGuides').checked,kotyOtvoru:$('doorDimensions').checked&&$('windowDimensions').checked,vsechnyKoty:$('allDimensions').checked,kotyDveri:$('doorDimensions').checked,kotyOken:$('windowDimensions').checked,rucniKoty:$('manualDimensions').checked,elektro:$('showElements').checked,spotrebice:$('showAppliances').checked,oznaceni:$('showMarkings').checked,soubehy:$('separateRoutes').checked,svetelne:$('showLighting').checked,zasuvkove:$('showSockets').checked,datove:$('showData').checked,ostatni:$('showOther').checked,mezery:$('showGaps').checked,posunyKot:dimensionOffsets,skryteKoty:[...hiddenDimensions]},prvky:items}}
 $('export').onclick=()=>{if(!img&&!manual){message('Nejprve nahrajte nebo vytvořte půdorys.');return}if(pending.length&&!confirm('Rozpracovaný prvek, trasa nebo kalibrace se neuloží. Pokračovat?'))return;let o=projectData();let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:'application/json'}));a.href=u;a.download='elektroplan-projekt.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 
 function loadField(host,label,value,options=null,type='text'){
@@ -1471,7 +1530,7 @@ $('closeCircuits').onclick=()=>$('circuitDialog').close();
 function showCircuitProposal(host,withoutLinks=false){
  host.replaceChildren();host.hidden=false;
  const inline=host===$('calcProposal');if(inline)$('calcFeedback').textContent='';
- const segs=segments(items),resolver=connectionRoomResolver(manual?roomAreas(segs):null,segs,items);
+ const segs=segments(items),resolver=connectionRoomResolver(manual?projectRooms(segs):null,segs,items);
  const p=CircuitEngine.propose(items,circuits,seq,resolver.roomOf,resolver.name,withoutLinks?{...loadSettings,demandOnly:true}:loadSettings);
  const add=(parent,t)=>{const row=document.createElement('div');row.className='circuitProposalRow';row.textContent=t;parent.append(row)};
  if(!p.added.length&&!p.links.length&&!p.updated){const missing=items.filter(a=>a.type==='appliance'&&!CircuitEngine.compatible(a,items.find(p=>p.id===a.connectionPointId))).length;add(host,missing?missing+' spotřebičů stále nemá platný připojovací bod. Doplňte zásuvku nebo vývod a upravte připojení spotřebiče.':'Všechny dostupné body už mají okruhy. Bilance je přepočtena; existující okruhy lze upravit v jejich správě.');return}
@@ -1596,8 +1655,8 @@ function buildAdvancedApplianceEditor(host,a){
  const area=num('Plocha vytápění (m²)',a.area),density=num('Měrný příkon (W/m²)',a.density);
  const lock=field('Pevné fáze (např. 1;2)',a.phases.map(x=>x+1).join(';'));
  const factors=Object.fromEntries([['cooking','Vaření'],['laundry','Praní'],['heating','Vytápění']].map(([k,l])=>[k,num('Současnost – '+l+' (0–1)',a.factors[k])]));
- const roomResult=manual?roomAreas(segments(items)):null,room=roomResult?.at?.(a.p);const rn=room&&items.find(x=>x.type==='name'&&roomResult.at?.(x.p)?.id===room.id);
- const info=document.createElement('p');info.className='muted';info.textContent='Místnost: '+(rn?.name||'neurčena');host.append(info);
+
+
  const n=x=>String(x.value).trim()===''?null:Number(x.value),arr=x=>String(x.value).trim()===''?null:String(x.value).split(';').map(v=>v.trim()===''?NaN:Number(v));
  editorButton(host,'Uložit spotřebič',()=>{
    const draft={...a,name:name.value.trim(),powerW:n(power),mode:mode.value,connectionType:connection.value,connectionPointId:n(point),source:source.value,pf:n(pf),limitW:n(limit),startA:n(start),branchW:arr(branch),nameplateA:arr(amps),dedicated:dedicated.value,area:n(area),density:n(density),phases:(arr(lock)||[]).map(x=>x-1),factors:Object.fromEntries(Object.entries(factors).map(([k,v])=>[k,n(v)]))};
@@ -1639,26 +1698,7 @@ function initLoadUI(){
 function syncLoadSettings(){for(const [k,n] of Object.entries(loadFields)){if(k==='confirmed')n.checked=loadSettings[k];else n.value=String(k==='demandFactor'?(loadSettings[k]??1)*100:loadSettings[k])}}
 
 function connectionRoomResolver(result,segs,list){
- const map=new Map(list.map(a=>[a.id,a])),named=new Map(),candidates=p=>{
-   if(!p||!result?.at)return [];
-   // Na hranici nepřiřazujeme bod automaticky do náhodné sousední místnosti.
-   const eps=0.0001,onWall=segs.some(s=>distanceToSegment(p,s.a,s.b)<=eps);
-   if(!onWall){const room=result.at(p);return room?[room.id]:[]}
-   return [...new Set([[-eps,-eps],[-eps,eps],[eps,-eps],[eps,eps]].map(([x,y])=>result.at({x:p.x+x,y:p.y+y})?.id).filter(id=>id!=null))];
- };
- for(const a of list.filter(a=>a.type==='name')){const ids=candidates(a.p);if(ids.length===1){const names=named.get(ids[0])||[];names.push(a.name);named.set(ids[0],names)}}
- const roomOf=a=>{
-   const ids=candidates(a.p);
-   if(ids.length===1)return ids[0];
-   // Jednoznačné umístění připojeného spotřebiče může upřesnit bod na společné stěně.
-   if(ids.length>1&&['socket','socket2','socket3','socket400','outlet'].includes(a.type)){
-     const linked=list.filter(x=>x.type==='appliance'&&x.connectionPointId===a.id).map(x=>candidates(x.p));
-     const wanted=[...new Set(linked.filter(x=>x.length===1).map(x=>x[0]))];
-     if(wanted.length===1&&ids.includes(wanted[0]))return wanted[0];
-   }
-   return null;
- };
- return {roomOf,name:id=>id==null?'Nezařazené / na hranici místnosti':named.get(id)?.join(' / ')||'Místnost '+id,hasRooms:!!result?.rooms?.length};
+ return {roomOf:a=>a&&!a.roomConflict&&roomState.rooms.some(r=>r.active&&r.id===a.roomId)?a.roomId:null,name:id=>id==null?'Nezařazeno':roomTitle(id),hasRooms:!!result?.rooms?.length};
 }
 function updateConnectionReport(result=null,segs=[]){
  const host=$('connectionReport');host.replaceChildren();
@@ -1825,6 +1865,7 @@ function validProject(o){
   }
   for(const a of o.prvky.filter(x=>x.type==='route'&&x.circuit===true)){if(o.verze<9||circuitProblem(a.points,o.prvky,a.id,true)||circuitStats(a.points,o.prvky).kind!==a.kind)throw Error('Neplatný elektrický okruh.');}
   const cs=o.verze>=15?o.okruhy:CircuitEngine.migrate(o.prvky),problem=CircuitEngine.validate(cs,o.prvky);if(problem)throw Error(problem);o.okruhy=cs;
+  if(o.roomState!==undefined?!RoomEngine.valid(o.roomState,o.prvky):o.prvky.some(a=>a.roomId!=null||a.roomMode!==undefined||a.roomConflict!==undefined))throw Error('Neplatné místnosti nebo jejich vazby.');
   return o;
 }
 
@@ -1835,7 +1876,7 @@ async function projectImage(o){
  return {drawing,i};
 }
 function applyProject(o,i,drawing){
-    clearSelection();estimateSettings=o.estimateSettings||EstimateEngine.defaults();manual=drawing;source=i;angle=0;img=o.podklad;w=o.rozmery.sirka;h=o.rozmery.vyska;meters=o.meritko;calibration=o.kalibrace;items=o.prvky;circuits=o.okruhy||CircuitEngine.migrate(items);loadSettings=o.loadSettings||LoadEngine.defaults();syncLoadSettings();lightingSettings=o.lightingSettings||defaultLighting();syncLightingSettings();seq=[...items,...circuits].reduce((m,a)=>Math.max(m,a.id),o.posledniId??0);
+    clearSelection();estimateSettings=o.estimateSettings||EstimateEngine.defaults();manual=drawing;source=i;angle=0;img=o.podklad;w=o.rozmery.sirka;h=o.rozmery.vyska;meters=o.meritko;calibration=o.kalibrace;roomState=o.roomState||RoomEngine.empty();roomCache=null;items=o.prvky;circuits=o.okruhy||CircuitEngine.migrate(items);loadSettings=o.loadSettings||LoadEngine.defaults();syncLoadSettings();lightingSettings=o.lightingSettings||defaultLighting();syncLightingSettings();seq=[...items,...circuits].reduce((m,a)=>Math.max(m,a.id),o.posledniId??0);
     $('reserve').value=o.rezerva;$('autoDimensions').checked=o.zobrazeni?.koty!==false;$('showAreas').checked=o.zobrazeni?.plochy!==false;$('snapNodes').checked=o.zobrazeni?.body!==false;$('showGuides').checked=o.zobrazeni?.voditka!==false;$('allDimensions').checked=o.zobrazeni?.vsechnyKoty!==false;$('doorDimensions').checked=(o.zobrazeni?.kotyDveri??o.zobrazeni?.kotyOtvoru)!==false;$('windowDimensions').checked=(o.zobrazeni?.kotyOken??o.zobrazeni?.kotyOtvoru)!==false;$('manualDimensions').checked=o.zobrazeni?.rucniKoty!==false;$('showElements').checked=o.zobrazeni?.elektro!==false;$('showAppliances').checked=(o.zobrazeni?.spotrebice??o.zobrazeni?.elektro)!==false;$('showMarkings').checked=o.zobrazeni?.oznaceni===true;$('separateRoutes').checked=o.zobrazeni?.soubehy!==false;$('showLighting').checked=o.zobrazeni?.svetelne!==false;$('showSockets').checked=o.zobrazeni?.zasuvkove!==false;$('showData').checked=o.zobrazeni?.datove!==false;$('showOther').checked=o.zobrazeni?.ostatni!==false;$('showGaps').checked=o.zobrazeni?.mezery!==false;dimensionOffsets=Object.assign(Object.create(null),o.zobrazeni?.posunyKot||{});hiddenDimensions=new Set(o.zobrazeni?.skryteKoty||[]);const step=String(o.zobrazeni?.krok??10);$('snap').value=[...$('snap').options].some(x=>x.value===step)?step:'10';if(calibration)$('known').value=calibration.mm;
     resetHistory();drawBackground();if(manual){$('blankWidth').value=Math.round(w*10);$('blankHeight').value=Math.round(h*10)}
     if(!manual&&!meters)setTool('scale');else{showWorkflow(items.some(a=>a.type==='route')?'routes':items.some(a=>symbolTypes.includes(a.type))?'electric':'plan');setTool('select')}
@@ -2021,7 +2062,7 @@ function initWorkflowUI(){
  $('nextStep').onclick=()=>{const i=workflowSteps.findIndex(x=>x[0]===workflowStep);if(i<workflowSteps.length-1)navigateWorkflow(workflowSteps[i+1][0])};
  $('closeProperties').onclick=()=>{clearSelection();render();drawPreview()};
  const openReport=id=>{navigateWorkflow('report');if(workflowStep==='report'&&id)$(id).open=true};
- $('planReport').onclick=()=>openReport(null);$('checkConnections').onclick=()=>openReport('connectionsSection');$('routeReport').onclick=()=>openReport('sharedSection');
+ $('planReport').onclick=showRoomReport;$('checkConnections').onclick=()=>openReport('connectionsSection');$('routeReport').onclick=()=>openReport('sharedSection');
  for(const [id,target] of [['routeCircuits','openCircuits'],['routeMarkings','openMarkings'],['panelBalance','openLoadBalance'],['panelCircuits','openCircuits'],['reportBalance','openLoadBalance']])$(id).onclick=()=>$(target).click();
  $('calculateProject').onclick=showEstimateProposal;$('editRoutes').onclick=()=>navigateWorkflow('routes');$('backEstimate').onclick=()=>navigateWorkflow('calc');
  $('routeChoice').onchange=syncRouteChoice;

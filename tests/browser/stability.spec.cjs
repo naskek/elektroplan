@@ -125,7 +125,7 @@ test('v1 image and routed v14 project migrate in browser',async({page})=>{
  const image=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=100;return c.toDataURL('image/png')});
  await open(page,{verze:1,podklad:image,rozmery:{sirka:100,vyska:100},meritko:null,kalibrace:null,rezerva:10,prvky:[]});await saved(page);expect((await data(page)).rezim).toBe('obrazek');
  const p=project([point(1,'panel',200,200),point(2,'socket',400,200),{id:3,type:'route',kind:'socket',circuit:true,cable:'CYKY-J 3×2,5',vertical:0,points:[{x:200,y:200,componentId:1},{x:400,y:200,componentId:2}]}]);p.verze=14;delete p.okruhy;
- await open(page,p);await saved(page);const after=await data(page);expect(after.okruhy).toMatchObject([{id:3,pointIds:[2],panelId:1}]);expect(after.prvky).toEqual(p.prvky);await page.reload();await saved(page);expect(await data(page)).toEqual(after);
+ await open(page,p);await saved(page);const after=await data(page);expect(after.okruhy).toMatchObject([{id:3,pointIds:[2],panelId:1}]);expect(after.prvky.map(({roomId,roomMode,roomConflict,...a})=>a)).toEqual(p.prvky);expect(after.prvky.filter(a=>a.p).every(a=>a.roomId===null&&a.roomConflict==='outside')).toBeTruthy();await page.reload();await saved(page);expect(await data(page)).toEqual(after);
 });
 
 test('phase locks transfer with repaired circuit and Ctrl+Z in a field is native',async({page})=>{

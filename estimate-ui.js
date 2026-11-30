@@ -1,5 +1,5 @@
 /* Čtyři kroky zakázky; pokročilé editory používají původní model projektu. */
-function estimateResolver(){const segs=segments(items),result=manual?roomAreas(segs):null;return {...connectionRoomResolver(result,segs,items),rooms:result?.rooms||[]};}
+function estimateResolver(){const segs=segments(items),result=manual?projectRooms(segs):null;return {...connectionRoomResolver(result,segs,items),rooms:result?.rooms||[]};}
 function estimateModel(list=items,cs=circuits){
  const resolver=estimateResolver(),balance=LoadEngine.aggregate(list,loadSettings,a=>lightValues(a,lightingSettings.eff).w,routeLength,cs),cables=EstimateEngine.cables(list,cs,meters,number('reserve'),estimateSettings),panels=EstimateEngine.panels(list,cs,balance,estimateSettings),capacity=LoadEngine.connectionCapacity(list,resolver.roomOf);
  return {balance,cables,panels,resolver,bill:EstimateEngine.bill(list,cs,balance,cables,panels,capacity,estimateSettings)};
@@ -81,16 +81,18 @@ function estimateInventory(host,inventory){
   const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);
  }
  select.value=inventorySort;select.onchange=()=>{inventorySort=select.value;estimateInventory(host,inventory);};label.append(select);
+ const draft=planDraftReasons();if(draft.length)eText(host,'p','Koncept půdorysu: '+draft.join('; ')+'. Výkaz není potvrzením úplného rozsahu.','warn');
  eText(host,'p',inventory.count+' prvků z půdorysu. Klikněte na označení pro výběr prvku v plánu.','inventoryIntro');
  if(!inventory.groups.length){eText(host,'p','Zatím nejsou v půdorysu zadané elektrické prvky.');return;}
  const first=inventory.groups.find(g=>g.entries.length);
  for(const group of inventory.groups){
   if(!group.entries.length)continue;
   const key=group.id==null?'?':String(group.id);
-  const details=eDetails(host,group.name+(group.area!=null?' · '+fmt(group.area)+' m²':'')+' · '+group.entries.length+' prvků');
-  details.classList.add('inventoryRoom');details.open=inventoryRoomOpen.has(key)?inventoryRoomOpen.get(key):group===first;
+  const rec=roomState.rooms.find(r=>r.id===group.id);
+  const details=eDetails(host,group.name+(group.area!=null?' · '+fmt(group.area)+' m²':'')+(rec?' · výška '+fmt(rec.ceilingHeight??lightingSettings.height)+' m':'')+' · '+group.entries.length+' prvků');
+  details.classList.add('inventoryRoom');details.dataset.roomId=key;details.open=inventoryRoomOpen.has(key)?inventoryRoomOpen.get(key):group===first;
   details.ontoggle=()=>{if(details.isConnected)inventoryRoomOpen.set(key,details.open);};
-  if(group.id==null)eText(details,'p','Nejednoznačné umístění nebo chybějící místnost; přiřazení ověřte na půdorysu.','warn');
+  if(group.id==null)eText(details,'p','Nejednoznačné umístění nebo chybějící místnost. Zvolte místnost přímo u prvku; původní vazby zůstávají zachovány.','warn');
   const sorted=InventoryEngine.sortEntries(group.entries,inventorySort);
   const sections=inventorySort==='number'?[['',sorted]]:InventoryEngine.order.map(cat=>[cat,sorted.filter(e=>e.category===cat)]).filter(([,entries])=>entries.length);
   for(const [category,entries] of sections){
@@ -100,7 +102,7 @@ function estimateInventory(host,inventory){
     const tr=eText(tbody,'tr','');tr.dataset.itemId=item.id;tr.classList.toggle('inventorySelected',item.id===inventoryFocusId);if(item.id===inventoryFocusId)details.open=true;const cell=eText(tr,'td','');
     const button=eText(cell,'button',item.mark);button.type='button';button.setAttribute('aria-label','Zobrazit '+item.mark+' v půdorysu');
     button.onclick=()=>{navigateWorkflow('plan');if(workflowStep!=='plan')return;selectObject(item.id);$('showMarkings').checked=true;render();};
-    eText(tr,'td',item.name);const detail=eText(tr,'td',item.detail||'—');
+    const nameCell=eText(tr,'td',item.name);roomAssignment(nameCell,items.find(a=>a.id===item.id),true);const detail=eText(tr,'td',item.detail||'—');
     eText(detail,'small',item.circuits.length?'Okruh: '+item.circuits.join(', '):'Okruh neurčen');
    }
   }
@@ -122,5 +124,5 @@ function updateEstimateViews(){
  }
 }
 function initEstimateUI(){
- $('exportEstimate').onclick=()=>{const model=estimateModel(),inventory=inventoryModel(model.resolver),q=x=>'"'+String(x??'Neznámé').replaceAll('"','""')+'"',rows=[['ElektroPlan 0.3.3 – orientační výkaz; neúplný rozsah není konečná cena'],['Rezerva kabelu (%)',number('reserve')],['Soupis prvků podle místností'],['Místnost','Označení','Prvek','Parametry','Okruh'],...inventory.groups.flatMap(g=>InventoryEngine.sortEntries(g.entries,inventorySort).map(a=>[g.name,a.mark,a.name,a.detail||'',a.circuits.join(', ')])),[],['Kategorie','Položka','Jednotka','Množství','Kč/jednotku','Částka Kč','Úplnost množství','Zdroj / omezení'],...model.bill.rows.map(r=>[r.category,r.name,r.unit,r.qty,r.price,r.qty===null||r.price===null?null:r.qty*r.price,r.complete?'Úplné množství z modelu':'Neúplný rozsah',r.note]),['Oceněná část (mezisoučet)',model.bill.priced],['Neznámé ceny',model.bill.missingPrices],['Neznámá množství',model.bill.unknownQty],['Omezení','Hrubé délky nejsou fyzická trasa. Neznámé svislé části, ovládání světel, ochrana, SPD, rámečky a příslušenství vyžadují doplnění.']];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='elektroplan-zakazka.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),0);};
+ $('exportEstimate').onclick=()=>{const model=estimateModel(),inventory=inventoryModel(model.resolver),q=x=>'"'+String(x??'Neznámé').replaceAll('"','""')+'"',rows=[['ElektroPlan 0.3.4 – orientační výkaz; neúplný rozsah není konečná cena'],['Rezerva kabelu (%)',number('reserve')],['Soupis prvků podle místností'],['Místnost','Označení','Prvek','Parametry','Okruh'],...inventory.groups.flatMap(g=>InventoryEngine.sortEntries(g.entries,inventorySort).map(a=>[g.name,a.mark,a.name,a.detail||'',a.circuits.join(', ')])),[],['Kategorie','Položka','Jednotka','Množství','Kč/jednotku','Částka Kč','Úplnost množství','Zdroj / omezení'],...model.bill.rows.map(r=>[r.category,r.name,r.unit,r.qty,r.price,r.qty===null||r.price===null?null:r.qty*r.price,r.complete?'Úplné množství z modelu':'Neúplný rozsah',r.note]),['Oceněná část (mezisoučet)',model.bill.priced],['Neznámé ceny',model.bill.missingPrices],['Neznámá množství',model.bill.unknownQty],['Omezení','Hrubé délky nejsou fyzická trasa. Neznámé svislé části, ovládání světel, ochrana, SPD, rámečky a příslušenství vyžadují doplnění.']];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='elektroplan-zakazka.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),0);};
 }

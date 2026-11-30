@@ -33,6 +33,9 @@ function renderSchema(host,model,cs=circuits,interactive=true){
  const loose=items.filter(a=>(CircuitEngine.pointKind(a)||a.type==='appliance')&&!assigned.has(a.id));
  const supply=LoadEngine.assessSupply(b);
  eText(host,'p',(cs.length?cs.length+' okruhů':'Schéma zatím není navrženo')+' · '+loose.length+' bodů / spotřebičů bez okruhu · '+(s.confirmed?'zadaný přívod':'nepotvrzený přívod'),'schemaStatus');
+ const draft=planDraftReasons();if(draft.length)eText(host,'p','Koncept půdorysu: '+draft.join('; ')+'. Podklad není potvrzením úplného rozpočtu.','warn');
+ const roomIssues=items.filter(a=>a.roomConflict&&(symbolTypes.includes(a.type)||a.type==='appliance')).length;
+ if(roomIssues){const note=eText(host,'p',roomIssues+' prvků bez potvrzené místnosti.','warn');if(interactive)editorButton(note,'Přiřadit v Zakázka',()=>{navigateWorkflow('report');render()});}
  const phases=eText(host,'p','','schemaPhaseSummary');
  phases.textContent=Array.from({length:s.phaseCount},(_,i)=>'L'+(i+1)+': '+fmt(b.phaseA[i])+' A (scénář) / '+fmt(b.breakdown.nominalA[i])+' A (nominální s rezervou)').join(' · ');
  if(supply.status==='overload')phases.classList.add('loadAlert');
@@ -82,7 +85,7 @@ function renderSchemaSelection(model){
  editorButton(actions,'Upravit okruh',()=>{$('openCircuits').click();const card=$('circuitDesign').querySelector('[data-schema-circuit="'+c.id+'"]');if(card){card.querySelector('details').open=true;card.scrollIntoView({block:'nearest'});}});
  editorButton(actions,'Najít v půdorysu',()=>schemaPlan(c));editorButton(actions,'Kabelové trasy',()=>schemaPlan(c,'routes'));
  const d=eDetails(host,'Body a spotřebiče ('+schemaMembers(c).length+')');
- for(const a of schemaMembers(c))editorButton(d,elementMark(a)+' · '+(a.name||labels[a.type]),()=>{navigateWorkflow('plan');if(workflowStep==='plan')selectObject(a.id)});
+ for(const a of schemaMembers(c))editorButton(d,elementMark(a)+' · '+(a.name||labels[a.type])+' · '+model.resolver.name(model.resolver.roomOf(a)),()=>{navigateWorkflow('plan');if(workflowStep==='plan')selectObject(a.id)});
  estimateCircuits(eDetails(host,'Název, kabel a ruční fáze'),[c],model.balance,true);
  const g=model.balance.groups.find(g=>g.circuitId===c.id);
  if(g?.diagnostics.length){const issues=eDetails(host,'Chybějící údaje a upozornění ('+g.diagnostics.length+')');for(const x of g.diagnostics)eText(issues,'p',x.msg,x.level==='error'?'loadAlert':'loadMuted');}
