@@ -2,7 +2,25 @@
 
 Jednoduchý nástroj pro předběžné výkazy elektroinstalačního materiálu a rozpočty bytových elektroinstalací.
 
-## Aktuální verze 0.4.0 – Schéma nezávislé na poloze (#9)
+## Aktuální verze 0.5.0 – konstruktor rozvaděče (#3, první ověřený inkrement)
+
+V **Schéma → Konstruktor rozvaděče** vyberte konkrétní rozvaděč. Otevřít jej lze také dvojím kliknutím na jeho značku nástrojem Výběr. Doplňte vstupní údaje a zvolte **Vytvořit a uložit návrh**. Není třeba znovu zadávat spotřebiče, okruhy ani fáze.
+
+- Strategie: **Kombinované řešení** (výchozí), **Skupinové chrániče a jističe**, **Samostatné jističochrániče**. Zásuvky lze předběžně sdružit, světla mají samostatnou větev. Žádná konstanta pět jističů na chránič. Pevné zátěže zůstávají v automatickém návrhu individuálně; jinou konfiguraci lze zadat ručně s diagnostikou.
+- Proudy, charakteristiky, vypínací schopnosti a typy chráničů se nevymýšlejí. Přístroje mají editovatelné parametry, vazbu na okruh a nadřazený chránič. Rozměry návrhu jsou výslovně orientační, skutečnou šířku lze zadat. Řady DIN podporují přetažení a ručně fixované polohy; kolize se neuloží.
+- **Vyhovuje / Nevyhovuje / Nelze ověřit** patří ke konkrétní dílčí kontrole. Celek zůstává **Návrh k ověření**; při závadě je označen nevyhovující. Veřejná metadata ČAS a výklady TNK 22 nenahrazují úplné licencované texty ani odbornou revizi. [Ověřené zdroje a hranice](docs/ISSUE-3-NORMS.md).
+- Schéma, DIN a Zakázka používají stejná vybraná zařízení. Nevyhovující přístroj a jeho závislé větve nejsou započteny do materiálu; chybějící sestava je neznámý rozsah. Vybraná předběžná zařízení mají vlastní ceny a CSV, ale množství zůstává neúplnou sestavou. Bez uloženého návrhu se žádné RCBO automaticky do výkazu nevloží.
+- **Bilance zatížení → Zátěž volných zásuvek**: **Pouze zadané spotřebiče** nepřidává 1500 W na okruh. Volné zásuvky zůstávají neznámou zátěží a nelze potvrdit dostatečnost přívodu. **Včetně rezervy zásuvek** zachovává původní doplnění do nastaveného minima jednou na okruh. Nový projekt začíná bez rezervy; starý projekt bez volby zachová původní výpočet.
+
+JSON zůstává **v16** s volitelným `panel.panelDesign.version:1`. ID, ruční fáze, vazby, kabely, místnosti, autosave a undo/redo se zachovávají. U starého projektu není konfigurace přístrojů domýšlena. Starší aplikace 0.4.0 by při vlastním exportu nové údaje zahodila: pro jejich další úpravy použijte 0.5.0+. Plán a editor tras nebyly přepsány.
+
+Není dokončeno: plný normový výpočet, normové tabulky Iz a korekcí, odvození Zs/časů, selektivita, koordinace SPD/AFDD, tepelná a konstrukční verifikace, samostatné parametry přívodu každého dalšího rozvaděče ani praktická přejímka na projektu uživatele. Přívody stále používají společné nastavení bilance. PDF se nepřidává. Issue #3 zůstává otevřené.
+
+## Historický stav 0.4.0 – Schéma nezávislé na poloze (#9)
+
+Následující záznam popisuje stav před zavedením konstruktoru 0.5.0. Starší prostorový předpoklad RCBO a chybějící přepínač rezervy jsou ve verzi 0.5.0 nahrazeny výše popsaným chováním.
+
+
 
 1. **01 Půdorys:** nakreslete a pojmenujte místnosti, rozmístěte značky rozvaděče, zásuvek, svítidel, spínačů a spotřebičů. Původní nástroje stěn a rozměrů zůstávají. Fyzické připojení spotřebiče je volitelné a vyžaduje výslovnou volbu. Počet při kliknutí zachovává samostatná ID.
 2. **02 Schéma:** grafický přehled přívod → hlavní vypínač → rozvaděč → elektrické okruhy s fázemi. **Navrhnout schéma / Přepočítat → Použít návrh** doplní nové prvky a výslovně přijme aktualizované zadání; stávající členství, názvy, ruční fáze a připojení zachová. Změna elektrických parametrů označí schéma k přepočtu. Výběr okruhu otevře členy a jednoduché úpravy; podrobný soupis zůstává pouze v Zakázka. **Jištění zatím neurčeno** je záměrný stav do ověřeného návrhu rozvaděče #3, nikoli doporučení jednoho jističochrániče na každý okruh. V grafu nejsou metráže ani počty bodů trasy, pouze její stav. Neznámé údaje jsou oranžové, konflikty červené; nepotvrzené přístroje přerušované. Zátěže a rezerva jsou odděleny v rozbalovacích podrobnostech. Na úzkém displeji má graf vlastní vodorovný posuv.

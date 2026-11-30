@@ -177,3 +177,27 @@ Lokální úplný běh: **45 kontrol jádra a 18 browser scénářů prošlo**. 
 - Chyby zápisu byly prověřeny přes konflikt revizí a poškozenou zálohu, nikoli vyčerpáním skutečné diskové kvóty nebo výpadkem napájení.
 - Přímé předání souboru přes rozšíření Chrome vyžadovalo nepovolený přístup k lokálním souborům; soukromý JSON byl proto ověřen pomocí samostatného testovacího Chrome bez změny oprávnění rozšíření.
 - Při výchozím běhu se soukromý test přeskočí. Lokální úplný běh vyžaduje cestu k vlastnímu souboru. Konkrétní stav veřejného nasazení se ověřuje samostatně po odeslání commitů.
+
+
+## 0.5.0 / issue #3 — 30. 11. 2026, ověřený pracovní inkrement
+
+Výchozí čistý main byl `ad22aa8a8275d7b4f51a17ad4fe40868b711f3bb`; opakovaný fetch před commity potvrdil nulové cizí změny. Původní Windows složka nepřijímá zápis, práce probíhá v odděleném `C:/Users/naskek/AppData/Local/Temp/elektroplan-issue3`. Přečten úplný aktualizovaný #3 včetně komentáře a související #1, #7–#11 včetně komentářů; respektována ukončená implementace #8/#9.
+
+Commity: `74752d2` — volitelný rezervní scénář #1; `b8410ea` — skutečný konstruktor, pravidla a integrace #3. Dokumentace popisuje výsledný stav, nikoli úplné dokončení issue.
+
+### Provedené kontroly
+
+- `npm ci`: úspěch. `npm test`: **83 úspěšných záznamů runneru**, z toho dvě souborové položky obsahují 19 a 29 jednotlivých kontrol, tedy **129 logických kontrol**. Nově 30 testů PanelEngine, tři rezervního režimu a jeden oddělení panelu od revize tras.
+- `npm run test:e2e`: **54 passed, 1 skipped**, skutečný instalovaný Google Chrome **158.0.8127.88**, Windows, channel chrome. Jediný skip je existující opt-in soukromý projekt, který nebyl poskytnut. Kompletní poslední běh měl port 51844, 41,4 s; nikoli simulovaný DOM.
+- Sedm nových scénářů panelu: volitelná rezerva, plný editor → ruční přístroj → strategie → jednopólová schéma → ceny/CSV → JSON/F5, chybné seskupení světla, smíšený N, nesprávné póly/PEN, kolize a fixace poloh, undo/redo, přepočet, dva panely a atomické odmítnutí vadné konfigurace, dvojklik na značku, skutečný drag-and-drop na DIN. Žádné soukromé podklady nejsou publikovány.
+- Unit negativní a hraniční případy: 1N/2N/2L/3N/3L, 7,2kW 2N, chybějící Zs/Ikz/Iz a montážní podmínky, přetížení, nedostatečná vypínací schopnost, nesprávný proud/typ/póly RCD, společné odpojení, společný N za různými RCD, světlo na společném RCD, čas a úbytek bez ověřených limitů, chybějící SPD/AFDD, síť TN-C / nerozdělený PEN, dvě rozvodnice, data mimo ověřený den, původní vs. ruční rozhodnutí, fyzická šířka / kolize / rezervní kapacita, odfiltrování závad včetně závislých MCB z výkazu.
+- Zachované plné regrese půdorysu, stálých roomId, tras, v1–v16, volitelných poloh, uživatelských připojení, fixací, IndexedDB, autosave konfliktů, CSV/cen a undo/redo. `git diff --check` bez chyb.
+- Snímky panelu při **390 / 768 / 1024 / 1440 px** a obraz skutečné přetažené konfigurace vizuálně zkontrolovány. Horizontální schéma a DIN mají vlastní posuv, pole se na telefonu skládají do jednoho sloupce; zavírací hlavička je při posuvu přístupná. Snímky jsou pouze v ignorovaném test-results.
+
+### Co se nesmí vykládat jako dokončené
+
+Žádný úplný licencovaný text ani odborná revize nebyly dostupné. Verze pravidel/registru jsou odděleny od UI; veřejná metadata jsou ověřena k 30. 11. 2026 a dvě podmínky mají odkazy na konkrétní články ve veřejných výkladech expertů TNK 22. Články bez přístupu zůstávají null, ne odhadnutým číslem. Katalogové ověření nikdy neodemyká celkové `pass`.
+
+Neproběhl konečný normový výběr automatů, tabulkový výpočet korekcí Iz/I₂, výpočet poruchové smyčky a doby odpojení, komplexní selektivita/koordinace RCD/SPD, posouzení AFDD/vnějších vlivů či zvláštních instalací, tepelná/konstrukční verifikace nebo revize. Další rozvaděče mají vlastní přístroje/strategie a vazby, ale zatím používají společné vstupní nastavení sítě/přívodu LoadEngine. Přesun přístroje na DIN nemění elektrickou topologii ani revizi kabelu. Neznámá šířka a prázdná zásuvka se nevydávají za známou nulu.
+
+Issue #3 zůstává OPEN. Praktická přejímka na vlastním projektu uživatele, plná evidence normových článků a úplné splnění akceptačních kritérií nejsou potvrzeny. Úplný fyzický model #10 a další integrace #11 nejsou touto změnou dokončeny. Stav CI/Pages se ověřuje až po odeslání výsledného HEAD.
