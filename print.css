@@ -1,0 +1,46 @@
+/* Tisk nezasahuje do pracovních panelů ani uloženého projektu. */
+#printRoot{display:none}
+@page{size:A4 portrait;margin:12mm}
+@page printLandscape{size:A4 landscape;margin:10mm}
+@media print{
+ html,body{background:#fff!important;color:#111827!important;width:auto!important;height:auto!important;overflow:visible!important;margin:0!important;padding:0!important;font:10pt/1.35 Arial,sans-serif!important}
+ body>*:not(#printRoot){display:none!important}
+ #printRoot{display:block!important;position:static!important;background:#fff!important;color:#111827!important;overflow:visible!important}
+ #printRoot *{box-sizing:border-box;box-shadow:none!important;text-shadow:none!important}
+ #printRoot .printHeader{break-after:avoid;padding:0 0 3mm;border-bottom:1px solid #64748b;margin:0 0 3mm}
+ #printRoot h1{font-size:17pt;margin:0 0 2mm}
+ #printRoot h2{font-size:14pt;margin:0 0 3mm}
+ #printRoot h3{font-size:11pt;margin:3mm 0 2mm}
+ #printRoot p{margin:2mm 0}
+ #printRoot .printSheet{break-before:page;page-break-before:always;min-width:0}
+ #printRoot .printSheet:first-of-type{break-before:auto;page-break-before:auto}
+ #printRoot .printLandscape{page:printLandscape}
+ #printRoot .printCanvas{display:block!important;position:static!important;width:100%!important;height:auto!important;max-width:100%!important;max-height:157mm!important;min-height:0!important;margin:0 auto 3mm!important;overflow:visible!important;background:#fff!important;touch-action:auto}
+ #printRoot .printSupply{display:flex;flex-direction:column;border:1px solid #64748b;border-radius:4px;padding:3mm;margin:3mm 0;width:85%;max-width:135mm;break-inside:avoid}
+ #printRoot .printSupply strong{font-size:11pt}
+ #printRoot .printPanel{border-left:2px solid #64748b;margin:4mm 0 5mm 6mm;padding-left:4mm;break-inside:auto}
+ #printRoot .printPanel>h3{break-after:avoid}
+ #printRoot .printPanelMeta{font-size:9pt;color:#475569}
+ #printRoot .printCircuit{border-left:2px solid #2563eb;border-bottom:1px solid #cbd5e1;padding:2mm 3mm;margin:2mm 0;break-inside:avoid;page-break-inside:avoid}
+ #printRoot .printCircuitMeta,#printRoot .printCircuitProtection{font-size:9pt;color:#475569}
+ #printRoot .printCircuitProtection{color:#92400e}
+ #printRoot .printWarning{font-size:9pt;color:#713f12}
+ #printRoot .printTable,#printRoot .estimateTable{border-collapse:collapse!important;width:100%!important;font-size:8.5pt;margin:2mm 0 4mm}
+ #printRoot table{border-collapse:collapse!important;width:100%!important;font-size:8.5pt}
+ #printRoot thead{display:table-header-group}
+ #printRoot tr{break-inside:avoid;page-break-inside:avoid}
+ #printRoot th,#printRoot td{padding:1.6mm!important;border:1px solid #cbd5e1!important;text-align:left!important;vertical-align:top;overflow-wrap:anywhere;white-space:normal!important}
+ #printRoot .estimateTableWrap{overflow:visible!important;max-height:none!important;max-width:100%!important}
+ #printRoot details{display:block!important;border:0!important;padding:0!important;margin:2mm 0!important;break-inside:auto}
+ #printRoot details>summary{display:none!important}
+ #printRoot details>:not(summary){display:block}
+ #printRoot .inventoryRoom>summary{display:list-item!important;font-weight:700}
+ #printRoot .inventoryControls{display:block!important}
+ #printRoot .inventoryControls label{display:none!important}
+ #printRoot .inventoryIntro{display:none!important}
+ #printRoot .printLink{color:#111827;text-decoration:none;font-weight:600}
+ #printRoot .printInput{display:inline-block;min-width:12mm}
+ #printRoot .inventoryRoom,#printRoot .printPanel{break-inside:auto}
+ #printRoot .inventoryTable tr{break-inside:avoid}
+ #printRoot button,#printRoot input,#printRoot select,#printRoot textarea{display:none!important}
+}
