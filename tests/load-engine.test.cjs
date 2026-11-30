@@ -45,3 +45,6 @@ test('Nerovnoměrné 3N větve lze automaticky přiřadit v jiném pořadí',()=
  assert.deepEqual(Array.from(locked.groups.find(g=>g.id==='a:4').phases),[0,1,2]);assert.ok(locked.phaseA[0]>20);
 });
 console.log(n+' testů prošlo.');
+
+for(const mode of ['known','reserve'])test('Volitelny rezervni rezim '+mode,()=>{const settings={...s,socketReserveMode:mode,assignments:{'r:4':[2]}};const b=E.aggregate(list.slice(0,4),settings);assert.equal(b.designW,mode==='known'?0:1500);assert.equal(b.breakdown.nominalA[2],mode==='known'?0:1500/230);assert.equal(b.groups[0].phases[0],2);if(mode==='known'){assert.equal(E.assessSupply(b).status,'incomplete');assert.equal(E.assessSupply(b).candidateA,null)}});
+test('Zname zateze bez rezervy se nezdvojuji',()=>{const b=E.aggregate(list,{...s,socketReserveMode:'known'});assert.equal(b.installedW,2200);assert.equal(b.designW,2200);assert.equal(b.breakdown.reserveW,0);assert.ok(b.incomplete)});
