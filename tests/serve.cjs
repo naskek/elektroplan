@@ -1,6 +1,6 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 // Only application assets are served; private fixtures are never exposed.
-const allowed=new Set(['index.html','circuit-engine.js','load-engine.js','estimate-engine.js','estimate-ui.js']);
+const allowed=new Set(['index.html','circuit-engine.js','load-engine.js','estimate-engine.js','estimate-ui.js','app.js']);
 http.createServer((req,res)=>{
  const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
  if(!allowed.has(name)){res.writeHead(404);return res.end();}
