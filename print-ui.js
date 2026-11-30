@@ -41,8 +41,12 @@
    const container=el('div',parent,'printPanel');
    const title=section.p?'Rozvaděč '+elementMark(section.p):'Rozvaděč neurčen';
    el('h3',container,'',title);
-   const main=el('p',container,'printPanelMeta','Hlavní vypínač / ochrany: údaje a ověření v konstruktoru rozvaděče.');
-   if(!section.p)main.textContent='Není zvolen rozvaděč; elektrické propojení nelze potvrdit.';
+   const selected=section.p?.panelDesign?.devices?.filter(d=>d.selected)||[];
+   const main=selected.find(d=>d.type==='SWITCH');
+   const spd=selected.filter(d=>d.type==='SPD');
+   const meta=el('p',container,'printPanelMeta');
+   if(!section.p)meta.textContent='Není zvolen rozvaděč; elektrické propojení nelze potvrdit.';
+   else meta.textContent=(main?'Hlavní vypínač '+(main.rating==null?'bez uvedeného proudu':main.rating+' A'):'Hlavní vypínač zatím neurčen')+' · '+(spd.length?'Svodič přepětí: '+spd.length+' zvolených':'Přepěťová ochrana: nutno posoudit')+' · návrh k ověření.';
    if(!section.cs.length){el('p',container,'','Zatím bez okruhů.');continue;}
    for(const c of section.cs){
     const row=el('div',container,'printCircuit');
@@ -51,8 +55,12 @@
     const phases=group?.phases?.length?group.phases.map(n=>'L'+(n+1)).join(' + '):'Fáze neurčeny';
     const connected=TopologyEngine.members(c,items);
     el('div',row,'printCircuitMeta',phases+' · '+connected.length+' prvků');
-    const devices=section.p?.panelDesign?.devices?.filter(d=>d.selected&&d.circuitIds?.includes(c.id)&&['MCB','RCBO'].includes(d.type))||[];
-    const protection=devices.length?devices.map(d=>(d.type==='RCBO'?'Jističochránič':'Jistič')+' '+(d.rating==null?'(proud neurčen)':d.rating+' A')).join(', '):'Jištění zatím neurčeno';
+    const devices=selected.filter(d=>d.circuitIds?.includes(c.id)&&['MCB','RCBO'].includes(d.type));
+    const protection=devices.length?devices.map(d=>{
+     const device=(d.type==='RCBO'?'Jističochránič':'Jistič')+' '+(d.rating==null?'(proud neurčen)':d.rating+' A');
+     const rcd=d.type==='MCB'?selected.find(x=>x.type==='RCD'&&x.id===d.rcdId):null;
+     return device+(rcd?' + proudový chránič '+(rcd.deltaMA==null?'(IΔn neurčeno)':rcd.deltaMA+' mA'):'');
+    }).join(', '):'Jištění zatím neurčeno';
     el('div',row,'printCircuitProtection',protection+' · k odbornému ověření');
     name.setAttribute('title','Elektrický okruh, nikoli délka fyzické trasy');
    }
