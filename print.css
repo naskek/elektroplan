@@ -1,4 +1,6 @@
 /* Tisk nezasahuje do pracovních panelů ani uloženého projektu. */
+.printScopeLabel{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin:0 6px}
+.printScopeLabel select{display:inline-block;width:auto;max-width:180px;margin:0;padding:7px}
 #printRoot{display:none}
 @page{size:A4 portrait;margin:12mm}
 @page printLandscape{size:A4 landscape;margin:10mm}
