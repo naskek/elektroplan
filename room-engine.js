@@ -29,7 +29,8 @@ const RoomEngine=(()=>{
  function sync(result,state,list,segs){
   let positions=placements.get(state);if(!positions){positions=new Map();placements.set(state,positions);}
   for(const a of list){
-   if(!a.p||!['name','appliance','panel','socket','socket2','socket3','socket400','outlet','data1','data2','tv','junction','light','switch1','switch5','switch6','switch7','switch66'].includes(a.type))continue;
+   if(!a.p){const room=state.rooms.find(r=>r.id===a.roomId);if(a.roomId!=null&&!room?.active)a.roomConflict=room?.reason||'missing';continue;}
+   if(!['name','appliance','panel','socket','socket2','socket3','socket400','outlet','data1','data2','tv','junction','light','switch1','switch5','switch6','switch7','switch66'].includes(a.type))continue;
    const before=positions.get(a.id),moved=before&&(before.x!==a.p.x||before.y!==a.p.y);positions.set(a.id,{...a.p});
    if(a.roomMode==='manual'&&a.roomId===null)continue;
    const ids=candidates(result,segs,a.p),known=state.rooms.find(r=>r.id===a.roomId);

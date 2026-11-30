@@ -39,7 +39,7 @@ test('fixed connection, occupied outlet, unlink, broken link and deletion preser
 test('legacy wrong socket is diagnosed without dropping appliance or consuming its socket reserve',async({page})=>{
  const p=project([point(1,'panel',100,100),point(2,'socket',300,300),appliance(3,'hob',{x:400,y:300},{connectionPointId:2}),route(4,2,5,'socket')],[circuit(5,'socket',[2])]);await open(page,p);
  const b=await page.evaluate(()=>getLoadBalance());expect(b.installedW).toBe(7200);expect(b.breakdown.reserveW).toBe(1500);expect(b.groups.find(g=>g.circuitId===5).applianceIds).toEqual([]);
- await select(page,3);await expect(editor(page)).toContainText('Bod neodpovídá');await editor(page).getByRole('button',{name:'Odpojit spotřebič',exact:true}).click();await saved(page);expect((await data(page)).verze).toBe(15);
+ await select(page,3);await expect(editor(page)).toContainText('Bod neodpovídá');await editor(page).getByRole('button',{name:'Odpojit spotřebič',exact:true}).click();await saved(page);expect((await data(page)).verze).toBe(16);
 });
 
 test('main breaker candidate is an orientation, nominal overload stays red and one phase rejects 2N/3N',async({page},info)=>{
@@ -54,7 +54,7 @@ test('editable cooking/laundry/heating scenarios preserve installed power, locks
  await page.getByLabel('Vaření – SP-3 (%)',{exact:true}).fill('0');await page.getByLabel('Praní – SP-3 (%)',{exact:true}).fill('50');await page.getByRole('button',{name:'Uložit scénáře',exact:true}).click();
  for(const [scenario,power] of [['cooking',0],['laundry',1150],['heating',2300],['all',2300]]){await page.locator('#loadBasic').getByLabel('Scénář',{exact:true}).selectOption(scenario);await page.locator('#applyLoadSettings').click();const b=await page.evaluate(()=>getLoadBalance());expect(b.installedW).toBe(2300);expect(b.designW).toBe(power);expect(b.groups[0].phases).toEqual([0]);}
  await page.getByLabel('Vaření – SP-3 (%)',{exact:true}).fill('101');await page.getByRole('button',{name:'Uložit scénáře',exact:true}).click();await expect(page.locator('#loadScenarios')).toContainText('0 až 100');expect((await data(page)).prvky.find(a=>a.id===3).factors.cooking).toBe(0);
- await page.screenshot({path:info.outputPath('user-scenarios.png')});await page.locator('#closeLoadBalance').click();await page.keyboard.press('Control+z');expect((await data(page)).loadSettings.scenario).toBe('heating');await page.keyboard.press('Control+y');await saved(page);const before=await data(page);expect(before.verze).toBe(15);
+ await page.screenshot({path:info.outputPath('user-scenarios.png')});await page.locator('#closeLoadBalance').click();await page.keyboard.press('Control+z');expect((await data(page)).loadSettings.scenario).toBe('heating');await page.keyboard.press('Control+y');await saved(page);const before=await data(page);expect(before.verze).toBe(16);
  await page.reload();await saved(page);expect(await data(page)).toEqual(before);await page.locator('[data-step=report]').click();const download=page.waitForEvent('download');await page.locator('#exportEstimate').click();const csv=fs.readFileSync(await (await download).path(),'utf8');expect(csv).toContain('SP-3');expect(csv).toContain('Vlastní spotřebič');expect(csv).toContain('orientační výkaz');
  await page.locator('[data-step=calc]').click();
  for(const width of [390,768,1440]){await page.setViewportSize({width,height:900});await page.locator('#openLoadBalance').click();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.locator('#closeLoadBalance').click();}

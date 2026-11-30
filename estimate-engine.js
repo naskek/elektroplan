@@ -4,16 +4,16 @@ const EstimateEngine=(()=>{
  const num=(v,max=1000000)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max;
  function valid(s){return s&&num(s.ends,100)&&num(s.panelReserve,100)&&(s.vertical===null||num(s.vertical,10000))&&s.overrides&&typeof s.overrides==='object'&&!Array.isArray(s.overrides)&&Object.entries(s.overrides).every(([k,v])=>/^\d+$/.test(k)&&v&&Object.keys(v).every(k=>['horizontal','vertical'].includes(k))&&Object.values(v).every(x=>x===null||num(x)))&&s.prices&&typeof s.prices==='object'&&!Array.isArray(s.prices)&&Object.entries(s.prices).every(([k,v])=>k.length<=240&&num(v,1e9));}
  const distance=points=>points.slice(1).reduce((n,p,i)=>n+Math.hypot(p.x-points[i].x,p.y-points[i].y),0);
- function cables(items,circuits,meters,reserve,s){
+ function cables(items,circuits,meters,reserve,s,routeStatus=()=>[]){
   const map=new Map(items.map(a=>[a.id,a])),routes=items.filter(a=>a.type==='route'),rows=[];
   const add=(key,name,cable,horizontal,vertical,ends,source,complete=true)=>{const base=horizontal==null?null:horizontal+(vertical??0)+ends;rows.push({key,name,cable,horizontal,vertical,ends,reserve,total:base==null?null:base*(1+reserve/100),source,complete:complete&&horizontal!=null&&vertical!=null});};
-  for(const r of routes)add('route:'+r.id,'K-'+r.id,r.cable,meters?distance(r.points)*meters:null,r.vertical,0,'Zakreslený kabel');
+  for(const r of routes){const stale=routeStatus(r).length>0;add('route:'+r.id,'K-'+r.id,r.cable,meters?distance(r.points)*meters:null,r.vertical,0,stale?'Původní kabel – k ověření':'Zakreslený kabel',!stale);}
   for(const c of circuits){
    const cov=CircuitEngine.coverage(c,items);if(cov.routes.length)continue;
    const controls=c.pointIds.some(id=>map.get(id)?.type.startsWith('switch'));
    const panel=map.get(c.panelId),targets=[...c.pointIds,...c.applianceIds].map(id=>map.get(id)).filter(a=>a?.p&&!(a.type.startsWith('switch'))),o=s.overrides[c.id]||{};
    let horizontal=null;
-   if(meters&&panel&&targets.length){let last=panel.p,remaining=[...targets];horizontal=0;while(remaining.length){remaining.sort((a,b)=>(Math.abs(a.p.x-last.x)+Math.abs(a.p.y-last.y))-(Math.abs(b.p.x-last.x)+Math.abs(b.p.y-last.y))||a.id-b.id);const a=remaining.shift();horizontal+=(Math.abs(a.p.x-last.x)+Math.abs(a.p.y-last.y))*meters;last=a.p;}}
+   if(meters&&panel?.p&&targets.length===c.pointIds.filter(id=>!map.get(id)?.type?.startsWith('switch')).length+c.applianceIds.length&&targets.length){let last=panel.p,remaining=[...targets];horizontal=0;while(remaining.length){remaining.sort((a,b)=>(Math.abs(a.p.x-last.x)+Math.abs(a.p.y-last.y))-(Math.abs(b.p.x-last.x)+Math.abs(b.p.y-last.y))||a.id-b.id);const a=remaining.shift();horizontal+=(Math.abs(a.p.x-last.x)+Math.abs(a.p.y-last.y))*meters;last=a.p;}}
    if(Object.hasOwn(o,'horizontal'))horizontal=o.horizontal;
    const vertical=Object.hasOwn(o,'vertical')?o.vertical:s.vertical;
    // Ovládání světel nemá automaticky známou topologii ani počet žil.

@@ -3,7 +3,7 @@ const CircuitEngine=(()=>{
  const kinds=['socket','lighting','fixed'],pointKind=a=>['socket','socket2','socket3'].includes(a?.type)?'socket':['socket400','outlet'].includes(a?.type)?'fixed':a?.type==='light'||a?.type?.startsWith('switch')?'lighting':null;
  const applianceKind=a=>a.connectionType==='fixed'||a.mode!=='1N'?'fixed':'socket';
  const capacity=a=>a.type==='socket2'?2:a.type==='socket3'?3:1;
- const outlets=a=>a.type==='socket2'?(a.mechanisms??2):a.type==='socket3'?3:pointKind(a)==='socket'?1:0;
+ const outlets=a=>a?.type==='socket2'?(a.mechanisms??2):a?.type==='socket3'?3:pointKind(a)==='socket'?1:0;
  const mark=c=>({socket:'Z',lighting:'S',fixed:'V'}[c.kind]||'O')+c.id;
  const routePlanId=r=>r.circuitId??r.id;
  const connectedIds=r=>[...new Set(r.points.map(p=>p.componentId).filter(x=>x!=null))];
@@ -56,7 +56,7 @@ const CircuitEngine=(()=>{
     return !from||!to||from.join(',')===to.join(',');
    };
    let p=map.get(a.connectionPointId);if(!accepts(p))p=null;
-   if(!p&&a.connectionPointId==null&&roomOf(a)!=null){const options=items.filter(q=>accepts(q)&&!used.get(q.id)&&roomOf(q)===roomOf(a)).sort((q,z)=>Math.hypot(q.p.x-a.p.x,q.p.y-a.p.y)-Math.hypot(z.p.x-a.p.x,z.p.y-a.p.y)||q.id-z.id);p=options[0];if(p){links.push({applianceId:a.id,pointId:p.id});used.set(p.id,1)}}
+   if(!p&&a.connectionPointId==null&&roomOf(a)!=null){const options=items.filter(q=>accepts(q)&&!used.get(q.id)&&roomOf(q)===roomOf(a)).sort((q,z)=>q.id-z.id);p=options[0];if(p){links.push({applianceId:a.id,pointId:p.id});used.set(p.id,1)}}
    if(p){const owner=pointOwners.get(p.id);if(owner!=null)retired.push({id:c.id,targetId:owner});else{c.pointIds.push(p.id);pointOwners.set(p.id,c.id)}c.applianceIds=[];assigned.set(a.id,p.id);if(isDedicated(a))reserved.add(p.id);updated++}
   }
   // Navrhovat pouze volné body ve stejné jednoznačně určené místnosti.
@@ -71,13 +71,13 @@ const CircuitEngine=(()=>{
      if(isDedicated(a)&&(used.get(p.id)||owner&&owner.pointIds.filter(id=>pointKind(map.get(id))===owner.kind).length!==1))return false;
      return true;
    });
-   candidates.sort((p,q)=>Math.hypot(p.p.x-a.p.x,p.p.y-a.p.y)-Math.hypot(q.p.x-a.p.x,q.p.y-a.p.y)||p.id-q.id);
+   candidates.sort((p,q)=>p.id-q.id);
    if(candidates.length){const p=candidates[0];assigned.set(a.id,p.id);used.set(p.id,(used.get(p.id)||0)+1);links.push({applianceId:a.id,pointId:p.id});if(isDedicated(a))reserved.add(p.id)}
   }
   const byPoint=new Map();for(const a of appliances){const id=assigned.get(a.id);if(id!=null){if(!byPoint.has(id))byPoint.set(id,[]);byPoint.get(id).push(a)}}
   function create(kind,name,pointIds=[],applianceIds=[],cable=kind==='lighting'?'CYKY-J 3×1,5':kind==='socket'?'CYKY-J 3×2,5':'Neurčený'){const c={id:++seq,kind,name:name.slice(0,160),panelId:panels.length===1?panels[0].id:null,pointIds,applianceIds,cable};groups.push(c);return c}
   const buckets=new Map(),addBucket=(kind,room,p)=>{const key=kind+':'+room;if(!buckets.has(key))buckets.set(key,{kind,room,points:[]});buckets.get(key).points.push(p)};
-  for(const p of items){
+  for(const p of [...items].sort((a,b)=>a.id-b.id)){
    const kind=pointKind(p);if(!kind||pointOwners.has(p.id))continue;
    const consumers=byPoint.get(p.id)||[],dedicated=kind==='fixed'||consumers.some(isDedicated);
    if(dedicated)create(kind,consumers.map(a=>a.name).join(' + ')||roomName(roomOf(p))+' – vývod',[p.id]);
@@ -108,9 +108,9 @@ const CircuitEngine=(()=>{
    for(const id of c.applianceIds){if(map.get(id)?.type!=='appliance'||apps.has(id))return 'Neplatné nebo duplicitní přiřazení spotřebiče.';apps.add(id)}
    if(c.kind==='socket'&&c.pointIds.reduce((n,id)=>n+outlets(map.get(id)),0)>10)return 'Více než 10 zásuvkových vývodů v okruhu.';
    if(c.kind==='fixed'&&c.pointIds.filter(id=>pointKind(map.get(id))==='fixed').length>1)return 'Silový okruh má více vývodů.';
-   for(const r of coverage(c,items).routes){if(routes.has(r.id)||r.kind!==c.kind||r.points[0]?.componentId!==c.panelId||connectedIds(r).slice(1).some(id=>!c.pointIds.includes(id)))return 'Trasa neodpovídá okruhu.';routes.add(r.id)}
+   for(const r of coverage(c,items).routes){if(r.topologyReview){routes.add(r.id);continue;}if(routes.has(r.id)||r.kind!==c.kind||r.points[0]?.componentId!==c.panelId||connectedIds(r).slice(1).some(id=>!c.pointIds.includes(id)))return 'Trasa neodpovídá okruhu.';routes.add(r.id)}
   }
-  if(items.some(r=>r.type==='route'&&r.circuit&&!routes.has(r.id)))return 'Trasa nemá okruh.';
+  if(items.some(r=>r.type==='route'&&r.circuit&&!r.topologyReview&&!routes.has(r.id)))return 'Trasa nemá okruh.';
   return null;
  }
  // Přesné souběhy osových úseků; rozdělení i při částečném překrytí.

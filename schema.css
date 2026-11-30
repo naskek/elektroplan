@@ -8,3 +8,5 @@
 
 #calcWorkspace:has(#calcProposal:not([hidden])) #schemaGraph,#calcWorkspace:has(#calcProposal:not([hidden])) #schemaSelection{display:none}
 @media(max-width:760px){main#workspaceMain[data-view=summary]>.left{order:2}main#workspaceMain[data-view=summary]>.workPage:not([hidden]){order:1}}
+
+.schemaCircuit.conflict rect{stroke:#dc2626;fill:#fff1f2}.schemaCircuit.unknown rect{stroke:#d97706;fill:#fffbeb}.schemaCircuit.selected rect{stroke-width:3}

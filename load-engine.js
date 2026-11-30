@@ -26,7 +26,7 @@ const num=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
 const optional=(v,min,max)=>v==null||num(v,min,max);
 const choices=(n,count,ordered=false)=>{const out=[];function go(a,start){if(a.length===n){out.push(a);return}for(let i=ordered?0:start;i<count;i++)if(!a.includes(i))go([...a,i],i+1)}go([],0);return out};
 const validPhases=(p,n=3)=>Array.isArray(p)&&p.length<=n&&p.every(x=>Number.isInteger(x)&&x>=0&&x<n)&&new Set(p).size===p.length;
-function validSettings(s){return !!s&&[1,3].includes(s.phaseCount)&&num(s.ln,100,300)&&num(s.ll,100,500)&&num(s.mainA,1,1000)&&['unknown','TN-C','TN-S','TN-C-S','TT','IT'].includes(s.earthing)&&typeof s.confirmed==='boolean'&&num(s.freeSocketW,0,100000)&&(s.demandFactor===undefined||num(s.demandFactor,0,1))&&['all','cooking','laundry','heating'].includes(s.scenario)&&s.assignments&&typeof s.assignments==='object'&&!Array.isArray(s.assignments)&&Object.entries(s.assignments).every(([k,v])=>/^[rap]:\d+$/.test(k)&&validPhases(v,3)&&v.length>0)}
+function validSettings(s){return !!s&&[1,3].includes(s.phaseCount)&&num(s.ln,100,300)&&num(s.ll,100,500)&&(s.mainA===null||num(s.mainA,1,1000))&&['unknown','TN-C','TN-S','TN-C-S','TT','IT'].includes(s.earthing)&&typeof s.confirmed==='boolean'&&num(s.freeSocketW,0,100000)&&(s.demandFactor===undefined||num(s.demandFactor,0,1))&&['all','cooking','laundry','heating'].includes(s.scenario)&&s.assignments&&typeof s.assignments==='object'&&!Array.isArray(s.assignments)&&Object.entries(s.assignments).every(([k,v])=>/^[rap]:\d+$/.test(k)&&validPhases(v,3)&&v.length>0)}
 function validAppliance(a){const n=modes[a.mode];return !!n&&templates.some(t=>t[0]===a.template)&&typeof a.name==='string'&&a.name.trim().length>0&&a.name.length<=80&&['socket','fixed'].includes(a.connectionType)&&['template','estimate','nameplate'].includes(a.source)&&['auto','requested','confirmed'].includes(a.dedicated)&&optional(a.powerW,0.01,1000000)&&optional(a.pf,.01,1)&&optional(a.limitW,.01,1000000)&&optional(a.startA,.01,10000)&&optional(a.area,.01,100000)&&optional(a.density,.01,100000)&&optional(a.connectionPointId,1,Number.MAX_SAFE_INTEGER)&&(a.connectionPointId==null||Number.isSafeInteger(a.connectionPointId))&&(a.branchW==null||(Array.isArray(a.branchW)&&a.branchW.length===n&&a.branchW.every(v=>num(v,0,1000000))&&['1N','2N','3N'].includes(a.mode)))&&(a.nameplateA==null||(Array.isArray(a.nameplateA)&&a.nameplateA.length===n&&a.nameplateA.every(v=>num(v,0,10000))))&&validPhases(a.phases)&&(!a.phases.length||a.phases.length===n)&&a.factors&&['cooking','laundry','heating'].every(k=>num(a.factors[k],0,1))}
 function makeAppliance(key){const t=templates.find(x=>x[0]===key)||templates.at(-1);return {template:t[0],name:t[2],powerW:t[3],mode:t[4],connectionType:t[5],source:'template',pf:null,limitW:null,startA:null,branchW:null,nameplateA:null,phases:[],connectionPointId:null,dedicated:'auto',area:null,density:t[0]==='floor'?150:null,factors:{cooking:1,laundry:1,heating:1}}}
 function calculate(a,s){
@@ -101,7 +101,7 @@ function aggregate(items,s,lightPower=a=>a.watts??null,length=()=>null,circuits=
   g.installedW=g.loads.reduce((n,a)=>n+(a.installedW??0),0);g.designW=g.loads.reduce((n,a)=>n+(a.designW??0),0);
   g.unknown=g.loads.some(a=>a.installedW==null||a.currents==null)||g.diagnostics.some(d=>d.level==='missing');
   g.n=Math.max(1,...g.loads.map(a=>a.n));const ns=new Set(g.loads.map(a=>a.n));if(ns.size>1)add(g,'error','Smíšený počet fází v okruhu; vyžaduje ověření zapojení.');
-  const locks=[s.assignments[g.id],...g.loads.map(a=>a.locked)].filter(a=>a?.length);
+  const locks=[s.assignments[g.id],...g.pointIds.map(id=>s.assignments['p:'+id]),...g.applianceIds.map(id=>s.assignments['a:'+id]),...g.loads.map(a=>a.locked)].filter(a=>a?.length);
   const locked=locks[0],conflict=locks.some(a=>a.join(',')!==locked.join(','));if(conflict)add(g,'error','Konflikt pevných fází.');
   // Nerovnoměrné větve mají i pořadí: L2+L1 není totéž co L1+L2.
   const asymmetric=g.loads.some(a=>a.currents?.some(v=>Math.abs(v-a.currents[0])>1e-9));
@@ -111,19 +111,20 @@ function aggregate(items,s,lightPower=a=>a.watts??null,length=()=>null,circuits=
   g.candidates=g.candidates.map(p=>({phases:p,amps:phases.map((_,i)=>g.loads.reduce((n,a)=>{const k=p.indexOf(i);return n+(k>=0?(a.currents?.[k]??0):0)},0))}));
  }
  const ordered=[...groups].sort((a,b)=>a.candidates.length-b.candidates.length||b.n-a.n||Math.max(0,...b.candidates.flatMap(c=>c.amps))-Math.max(0,...a.candidates.flatMap(c=>c.amps))||a.id.localeCompare(b.id));
- let total=[0,0,0];const score=v=>[Math.max(0,...v.slice(0,s.phaseCount).map(a=>a-s.mainA)),Math.max(...v.slice(0,s.phaseCount)),Math.max(...v.slice(0,s.phaseCount))-Math.min(...v.slice(0,s.phaseCount))];
+ let total=[0,0,0];const score=v=>[Math.max(0,...v.slice(0,s.phaseCount).map(a=>a-(s.mainA??Infinity))),Math.max(...v.slice(0,s.phaseCount)),Math.max(...v.slice(0,s.phaseCount))-Math.min(...v.slice(0,s.phaseCount))];
  const cmp=(a,b)=>{for(let i=0;i<a.length;i++)if(Math.abs(a[i]-b[i])>1e-9)return a[i]-b[i];return 0};
  const plus=(a,b)=>a.map((v,i)=>v+b[i]);
  for(const g of ordered){if(!g.candidates.length){g.phases=[];g.amps=null;continue}const c=[...g.candidates].sort((a,b)=>cmp(score(plus(total,a.amps)),score(plus(total,b.amps))))[0];g.phases=c.phases;g.amps=c.amps;total=plus(total,c.amps)}
  // Lokální zlepšení, deterministické; není důkaz globálního optima.
  for(let pass=0;pass<5;pass++){let change=false;for(const g of ordered){if(!g.amps)continue;const base=total.map((v,i)=>v-g.amps[i]);for(const c of g.candidates){const next=plus(base,c.amps);if(cmp(score(next),score(total))<0){g.phases=c.phases;g.amps=c.amps;total=next;change=true}}}if(!change)break}
  if(new Set(groups.map(g=>g.panelId).filter(x=>x!=null)).size>1)add(null,'warning','Více rozvaděčů: bilance předpokládá jeden společný přívod.');
+ if(s.mainA===null)add(null,'missing','Stávající hlavní jistič není znám.');
  if(!s.confirmed)add(null,'missing','Parametry přívodu jsou pouze výchozí odhad.');
  // Pro malé projekty vyzkoušet všechny kombinace; větší řešit heuristikou.
  let combinations=1;for(const g of ordered)combinations*=Math.max(1,g.candidates.length);
  const exact=combinations<=50000&&ordered.length<=100;
  if(exact){let best=total.slice(),bestChoices=ordered.map(g=>g.candidates.find(c=>c.phases===g.phases));const chosen=[];function search(i,sum){if(i===ordered.length){if(cmp(score(sum),score(best))<0){best=sum;bestChoices=chosen.slice()}return}const g=ordered[i];if(!g.candidates.length){chosen[i]=null;search(i+1,sum);return}for(const c of g.candidates){chosen[i]=c;search(i+1,plus(sum,c.amps))}}search(0,[0,0,0]);total=best;for(let i=0;i<ordered.length;i++)if(bestChoices[i]){ordered[i].phases=bestChoices[i].phases;ordered[i].amps=bestChoices[i].amps}}
- if(total.slice(0,s.phaseCount).some(x=>x>s.mainA+1e-8))add(null,'error','Scénář překračuje zadaný limit přívodu. Prověřte zátěže a rozdělení fází; snížení scénáře není návrh jištění.');
+ if(total.slice(0,s.phaseCount).some(x=>s.mainA!==null&&x>s.mainA+1e-8))add(null,'error','Scénář překračuje zadaný limit přívodu. Prověřte zátěže a rozdělení fází; snížení scénáře není návrh jištění.');
  const breakdown={knownA:[0,0,0],fullA:[0,0,0],nominalA:[0,0,0],reserveA:[0,0,0],knownW:0,reserveW:0,unassignedFree:groups.filter(g=>g.unplannedFree).length,unallocated:0};
  for(const g of groups){
   g.knownW=g.loads.filter(a=>!a.reserve).reduce((n,a)=>n+(a.designW??0),0);
@@ -138,15 +139,15 @@ function aggregate(items,s,lightPower=a=>a.watts??null,length=()=>null,circuits=
   const fullKnownW=g.loads.filter(a=>!a.reserve).reduce((n,a)=>n+(a.fullDesignW??0),0);
   for(const [k,i] of g.phases.entries())breakdown.nominalA[i]+=g.loads.filter(a=>!a.reserve).reduce((n,a)=>n+(a.fullCurrents?.[k]??0),0)+(g.free&&k===0?Math.max(0,s.freeSocketW-fullKnownW)/s.ln:0);
  }
- if(breakdown.nominalA.slice(0,s.phaseCount).some(x=>x>s.mainA+1e-8))add(null,'error','Nominální zatížení s rezervou překračuje zadaný hlavní jistič. Snížený scénář toto překročení neodstraňuje.');
- return {version:1,breakdown,optimization:exact?'exhaustive':'heuristic',method:'Součet velikostí proudů, konzervativní odhad; bez výpočtu N.',settings:s,phaseA:total,reserveA:total.map(v=>s.mainA-v),imbalanceA:Math.max(...total.slice(0,s.phaseCount))-Math.min(...total.slice(0,s.phaseCount)),installedW:groups.reduce((n,g)=>n+g.installedW,0),designW:groups.reduce((n,g)=>n+g.designW,0),groups:groups.map(({candidates,...g})=>g),diagnostics:diag,incomplete:diag.some(d=>d.level!=='warning'||['branchMismatch','nameplateMismatch'].includes(d.code))||groups.some(g=>g.unknown)};
+ if(breakdown.nominalA.slice(0,s.phaseCount).some(x=>s.mainA!==null&&x>s.mainA+1e-8))add(null,'error','Nominální zatížení s rezervou překračuje zadaný hlavní jistič. Snížený scénář toto překročení neodstraňuje.');
+ return {version:1,breakdown,optimization:exact?'exhaustive':'heuristic',method:'Součet velikostí proudů, konzervativní odhad; bez výpočtu N.',settings:s,phaseA:total,reserveA:total.map(v=>s.mainA===null?null:s.mainA-v),imbalanceA:Math.max(...total.slice(0,s.phaseCount))-Math.min(...total.slice(0,s.phaseCount)),installedW:groups.reduce((n,g)=>n+g.installedW,0),designW:groups.reduce((n,g)=>n+g.designW,0),groups:groups.map(({candidates,...g})=>g),diagnostics:diag,incomplete:diag.some(d=>d.level!=='warning'||['branchMismatch','nameplateMismatch'].includes(d.code))||groups.some(g=>g.unknown)};
 }
 
 // Pouze srovnání zadaných proudů se stávajícím přívodem, nikdy volba ochrany.
 function assessSupply(b){
  const n=b.settings.phaseCount,limit=b.settings.mainA,scenarioA=b.phaseA.slice(0,n),nominalA=(b.breakdown.nominalA||b.breakdown.fullA).slice(0,n);
- const maxA=Math.max(0,...scenarioA,...nominalA),over=maxA>limit+1e-8;
- const incomplete=b.groups.some(g=>g.unknown)||b.breakdown.unallocated>0||b.diagnostics.some(d=>d.level==='missing'||d.level==='error'&&d.group!=null||['branchMismatch','nameplateMismatch'].includes(d.code));
+ const maxA=Math.max(0,...scenarioA,...nominalA),over=limit!==null&&maxA>limit+1e-8;
+ const incomplete=limit===null||b.groups.some(g=>g.unknown)||b.breakdown.unallocated>0||b.diagnostics.some(d=>d.level==='missing'||d.level==='error'&&d.group!=null||['branchMismatch','nameplateMismatch'].includes(d.code));
  const assumed=b.diagnostics.some(d=>d.level==='warning');
  const candidateA=!incomplete&&b.groups.some(g=>g.loads.length)?[6,10,13,16,20,25,32,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000].find(x=>x+1e-8>=maxA)??null:null;
  return {status:over?'overload':incomplete?'incomplete':assumed?'estimate':'within',scenarioA,nominalA,maxA,candidateA,incomplete,assumed};

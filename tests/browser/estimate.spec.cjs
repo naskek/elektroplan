@@ -16,7 +16,7 @@ test('empty apartment through four steps, no physical appliance link, priced bil
  await page.locator('[data-tool=switch1]').click();await at(page,250,230);
  const initial=await data(page);expect(initial.prvky.find(a=>a.type==='appliance').connectionPointId).toBeNull();expect(initial.okruhy).toHaveLength(0);expect(dialogs).toBe(0);
  await page.screenshot({path:info.outputPath('01-plan.png')});
- await page.locator('[data-step=calc]').click();await page.locator('#calculateProject').click();await expect(page.locator('#calcProposal')).toContainText('Náhled schématu');await expect(page.locator('#calcProposal')).toContainText('nominální maximum');await expect(page.locator('#calcProposal')).toContainText('Neurčený – světelné zapojení');
+ await page.locator('[data-step=calc]').click();await page.locator('#calculateProject').click();await expect(page.locator('#calcProposal')).toContainText('Náhled schématu');await expect(page.locator('#calcProposal')).toContainText('nominální maximum');await expect(page.locator('#calcProposal')).toContainText('Jištění zatím neurčeno');
  expect((await data(page)).okruhy).toHaveLength(0);await page.screenshot({path:info.outputPath('02-preview.png')});
  await page.getByRole('button',{name:'Použít návrh',exact:true}).click();await saved(page);const after=await data(page);expect(after.okruhy).toHaveLength(2);expect(after.prvky).toEqual(initial.prvky);expect(after.prvky.filter(a=>a.type==='route')).toHaveLength(0);
  await page.keyboard.press('Control+z');expect((await data(page)).okruhy).toHaveLength(0);await page.keyboard.press('Control+y');expect((await data(page)).okruhy).toEqual(after.okruhy);
