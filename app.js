@@ -703,6 +703,7 @@ function finishComponentDrag(e){
 }
 function buildObjectEditor(host,a,side,popup=false){
   host.replaceChildren();const title=document.createElement('strong');title.textContent=(elementMark(a)?elementMark(a)+' · ':'')+labels[a.type];host.append(title);
+  if(a.type==='panel')editorButton(host,'Otevřít konstruktor rozvaděče',()=>openPanel(a.id));
   if(TopologyEngine.logical(a)&&!a.p){const note=document.createElement('p');note.textContent='Prvek zatím není umístěn. Elektrické údaje zůstávají v bilanci.';host.append(note);editorButton(host,'Umístit do půdorysu',()=>{navigateWorkflow('plan');setTool('select');unplacedId=a.id;message('Klikněte na místo prvku. Escape zruší umístění.');});}
   if(symbolTypes.includes(a.type)&&a.p&&meters>0&&a.type!=='appliance'){
     const room=manual?projectRooms().at?.(a.p):null,bounds=rectangularRoomBounds(room);
@@ -1832,6 +1833,7 @@ function validProject(o){
     if(!a||!Number.isSafeInteger(a.id)||a.id<1||ids.has(a.id)||(!Object.hasOwn(labels,a.type)||['select','erase','dimMove'].includes(a.type)))throw Error('Neplatný nebo duplicitní prvek.');
     ids.add(a.id);
     if(a.topologyReview!==undefined&&(o.verze<16||a.type!=='route'||!a.circuit||!TopologyEngine.validReview(a.topologyReview)))throw Error('Neplatná revize trasy.');
+    if(a.panelDesign!==undefined&&(a.type!=='panel'||!PanelEngine.valid(a.panelDesign)))throw Error('Neplatná konfigurace rozvaděče.');
     if(a.type==='appliance'&&(o.verze<14||!LoadEngine.validAppliance(a)))throw Error('Neplatný spotřebič.');
     if(a.watts!==undefined&&a.watts!==null&&(a.type!=='light'||!positive(a.watts)||a.watts>100000))throw Error('Neplatný příkon svítidla.');
     for(const [key,type,max] of [['lumens','light',10000000],['beamAngle','light',180],['ceilingHeight','name',20],['targetLux','name',10000]])if(a[key]!=null&&(a.type!==type||!positiveIn(a[key],max)||(key==='ceilingHeight'&&a[key]<1)))throw Error('Neplatné parametry osvětlení.');

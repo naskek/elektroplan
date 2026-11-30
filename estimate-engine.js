@@ -22,16 +22,7 @@ const EstimateEngine=(()=>{
   const shared=CircuitEngine.sharedSegments(routes);
   return {rows,shared,unique:meters?shared.unique*meters:null,common:meters?shared.shared*meters:null,unrouted:circuits.filter(c=>!CircuitEngine.coverage(c,items).routes.length||CircuitEngine.coverage(c,items).remaining.length).length};
  }
- function panels(items,circuits,b,s){
-  const result=[];
-  for(const p of items.filter(a=>a.type==='panel')){
-   const cs=circuits.filter(c=>c.panelId===p.id);if(!cs.length)continue;
-   const devices=cs.map(c=>{const g=b.groups.find(g=>g.circuitId===c.id),n=g?.n||1;return {id:c.id,name:CircuitEngine.mark(c)+' · '+c.name,modules:n>1?4:2,poles:n>1?'vícepólový':'1P+N',maxA:g?.loads.some(a=>!a.reserve&&!a.fullCurrents)?null:Math.max(0,...(g?.loads.filter(a=>!a.reserve).reduce((v,a)=>{(a.fullCurrents||[]).forEach((x,i)=>v[i]=(v[i]||0)+x);return v},[])||[])),rating:null};});
-   const main=b.settings.phaseCount===3?4:2,modules=main+devices.reduce((n,d)=>n+d.modules,0),required=Math.ceil(modules*(1+s.panelReserve/100)),enclosure=Math.ceil(required/12)*12;
-   result.push({id:p.id,devices,main,modules,enclosure,reserve:enclosure-modules});
-  }
-  return result;
- }
+ function panels(items,circuits,b,s){return items.filter(a=>a.type==='panel').map(p=>PanelEngine.evaluate(p,circuits,b));}
  function bill(items,circuits,b,cables,panels,capacity,s){
   const rows=new Map();
   const add=(key,category,name,unit,qty,note='',complete=true)=>{if(qty===0)return;if(!rows.has(key))rows.set(key,{key,category,name,unit,qty:qty===null?null:0,note,complete:true});const r=rows.get(key);r.complete=r.complete&&complete&&qty!==null;if(!complete&&!r.note.includes('neúpln'))r.note+=' · neúplný rozsah';if(qty!==null&&r.qty!==null)r.qty+=qty;};
@@ -44,7 +35,17 @@ const EstimateEngine=(()=>{
   }
   add('boxes','Materiál','Přístrojové krabice','ks',boxes,'Odhad 1 krabice na mechanismus; provedení a rámečky ověřit');
   for(const [kind,t] of Object.entries(capacity.total))if(t.missing){add('missing:'+kind,'Materiál',kind==='fixed'?'Doplnit pevný vývod':kind==='socket400'?'Doplnit zásuvku 400 V':'Doplnit zásuvku 230 V','ks',t.missing,'Odhad chybějící kapacity místností; umístění a okruh ověřit');add('missing-install:'+kind,'Práce','Instalace doplněných bodů '+kind,'ks',t.missing,'Odhad; nezahrnuto ve stávajících bodech');add('missing-box:'+kind,'Materiál','Krabice pro doplněné body '+kind,'ks',t.missing,'Odhad');}
-  for(const p of panels){add('main:'+p.main,'Materiál','Hlavní vypínač – '+p.main+' DIN (předpoklad)','ks',1,'Proud, zapojení a konkrétní přístroj neurčeny');for(const d of p.devices)add('rcbo:'+d.poles,'Materiál','RCBO '+d.poles+' – '+d.modules+' DIN (předpoklad)','ks',1,'Jmenovitý proud, charakteristika, typ a IΔn neurčeny');add('case:'+p.enclosure,'Materiál','Rozvaděč '+p.enclosure+' DIN – orientační skříň','ks',1,'Zahrnuje prostorovou rezervu; SPD a příslušenství nejsou určeny');add('panel-work','Práce','Montáž a sestavení rozvaděče','ks',1,'Rozsah a cena ručně');}
+  for(const p of panels){
+   if(!p.saved){add('panel:missing:'+p.id,'Materiál','Rozvaděč R-'+p.id+' – přístroje zatím nezvoleny','soubor',null,'Otevřete konstruktor rozvaděče; automatický počet RCBO se nepředpokládá',false);continue;}
+   for(const d of p.billDevices)add('panel:'+p.id+':'+d.id,'Materiál',PanelEngine.describe(d),'ks',1,'R-'+p.id+' / '+d.id+' · vybraný předběžný přístroj, nutné odborné ověření'+(d.din===null?' · šířka neznámá':' · '+d.din+' DIN'+(d.widthSource==='estimate'?' (odhad)':'')),false);
+   const excluded=p.devices.length-p.billDevices.length;
+   if(p.results.some(r=>r.status==='fail'))add('panel:issues:'+p.id,'Materiál','Rozvaděč R-'+p.id+' – návrh obsahuje závady','soubor',null,'Kompletní sestavu nelze převzít. Zkontrolujte diagnostiku, chybějící ochrany a přívod.',false);
+   if(excluded)add('panel:excluded:'+p.id,'Materiál','Rozvaděč R-'+p.id+' – nevyhovující přístroje nezahrnuty','soubor',null,excluded+' přístrojů vyřazeno kvůli závadám. Opravte návrh v konstruktoru.',false);
+   if(p.packing.conflicts.length||p.packing.insufficient||p.packing.unknown)add('panel:case:'+p.id,'Materiál','Skříň rozvaděče R-'+p.id+' – rozměry nelze určit','ks',null,'Chybí šířky nebo je rozložení v konfliktu',false);
+   else add('panel:case:'+p.id,'Materiál','Skříň rozvaděče R-'+p.id+' · '+p.packing.capacity+' DIN (předběžně)','ks',1,'Volné místo '+Math.round(p.design.reserveFraction*100)+' % · tepelné a konstrukční ověření, N/PE svorky a příslušenství chybí',false);
+   if(p.results.some(r=>r.ruleId==='spd.assessment'))add('panel:spd-review:'+p.id,'Materiál','Přepěťová ochrana R-'+p.id+' – posouzení a koordinace','soubor',null,'Neznámá ochrana výše v síti neznamená, že SPD není potřebný',false);
+   add('panel-work','Práce','Montáž a sestavení rozvaděče','ks',1,'Rozsah a cena ručně; návrh k ověření',false);
+  }
   add('install','Práce','Instalace bodů z plánu','ks',install,'Mechanismy, vývody, svítidla a odbočné krabice');add('box-work','Práce','Osazení přístrojových krabic','ks',boxes,'Bez instalace mechanismů');
   const length=cables.rows.some(c=>c.total===null)?null:cables.rows.reduce((n,c)=>n+c.total,0);
   add('lay','Práce','Pokládka kabelů (včetně zadaných přídavků)','m',length,'Odhad; neúplné délky nejsou konečný rozsah',cables.rows.every(c=>c.complete));

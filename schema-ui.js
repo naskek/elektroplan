@@ -44,8 +44,9 @@ function renderSchema(host,model,cs=circuits,interactive=true){
  let y=116;
  for(const panel of groups){
   line(16,74,16,y+25,panel.id==null);line(16,y+25,52,y+25,panel.id==null);
-  box(52,y,300,58,'Hlavní vypínač','Typ a proud zatím neurčeny',true);
-  line(352,y+25,384,y+25,panel.id==null);box(384,y,433,58,panel.title,'Jištění zatím neurčeno',true);
+  const pm=model.panels.find(p=>p.id===panel.id),main=pm?.devices.find(d=>d.type==='SWITCH');
+  box(52,y,300,58,'Hlavní vypínač',main?(main.rating===null?'Proud neurčen':main.rating+' A')+' · '+(main.poles==='unknown'?'póly neurčeny':main.poles):'Typ a proud zatím neurčeny',true);
+  line(352,y+25,384,y+25,panel.id==null);box(384,y,433,58,panel.title,pm?.saved?PanelEngine.strategies[pm.design.strategy]+' · k ověření':'Jištění zatím neurčeno',true);
   line(400,y+58,400,y+70);line(400,y+70,76,y+70);y+=94;const bus=y-24;
   if(!panel.cs.length){line(76,bus,76,y+20,true);line(76,y+20,112,y+20,true);box(112,y,705,52,'Zatím bez okruhů','Navrhněte schéma ze zadaných prvků.',true);y+=78;}
   for(const c of panel.cs){
@@ -60,7 +61,8 @@ function renderSchema(host,model,cs=circuits,interactive=true){
    label(128,46,phase+' · '+members.length+' prvků'+(conflict?' · konflikt':unknown?' · neznámá zátěž':''),'schemaSmall');
    const stale=cov.routes.some(r=>routeIssues(r).length);
    label(595,24,stale?'Trasy: k ověření':cov.routes.length?'Trasy: zakresleny':'Trasy: chybí','schemaSmall');
-   label(595,46,'Jištění: neurčeno','schemaSmall');
+   const protection=pm?.devices.find(d=>['MCB','RCBO'].includes(d.type)&&d.circuitIds.includes(c.id)),rcd=protection?.rcdId;
+   label(595,46,protection?protection.type+(rcd?' + '+PanelEngine.mark(pm.devices.find(d=>d.id===rcd)):'')+' · '+(protection.rating===null?'proud neurčen':protection.rating+' A'):'Jištění: neurčeno','schemaSmall');
    if(interactive){node.setAttribute('role','button');node.setAttribute('tabindex','0');node.setAttribute('aria-label','Upravit okruh '+CircuitEngine.mark(c));node.setAttribute('aria-pressed',String(schemaCircuitId===c.id));node.onclick=()=>openSchemaCircuit(c.id);node.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();openSchemaCircuit(c.id)}};}
    y+=78;
   }
@@ -83,7 +85,10 @@ function renderSchemaSelection(model){
  const actions=eText(host,'div','','schemaActions');
  editorButton(actions,'Upravit okruh',()=>{$('openCircuits').click();const card=$('circuitDesign').querySelector('[data-schema-circuit="'+c.id+'"]');if(card){card.querySelector('details').open=true;card.scrollIntoView({block:'nearest'});}});
  editorButton(actions,'Najít v půdorysu',()=>schemaPlan(c));editorButton(actions,'Kabelové trasy',()=>schemaPlan(c,'routes'));
- eText(host,'p','Jištění zatím neurčeno. Zde upravujete členství a fáze; volba ochranných přístrojů vyžaduje návrh rozvaděče.','loadMuted');
+ const pm=model.panels.find(p=>p.id===c.panelId),pd=pm?.devices.find(d=>['MCB','RCBO'].includes(d.type)&&d.circuitIds.includes(c.id));
+ if(pd)eText(host,'p',PanelEngine.describe(pd)+(pd.rcdId?' → proudový chránič '+PanelEngine.mark(pm.devices.find(d=>d.id===pd.rcdId)):'')+' · návrh k ověření');
+ if(c.panelId!=null)editorButton(actions,'Ochrana v rozvaděči',()=>openPanel(c.panelId));
+ eText(host,'p','Jištění vyžaduje ověření. Zde upravujete členství a fáze; volba ochranných přístrojů vyžaduje návrh rozvaděče.','loadMuted');
  const d=eDetails(host,'Body a spotřebiče ('+schemaMembers(c).length+')');
  for(const a of schemaMembers(c))editorButton(d,elementMark(a)+' · '+(a.name||labels[a.type])+' · '+model.resolver.name(model.resolver.roomOf(a)),()=>{navigateWorkflow('plan');if(workflowStep==='plan')selectObject(a.id)});
  estimateCircuits(eDetails(host,'Název, kabel a ruční fáze'),[c],model.balance,true);
