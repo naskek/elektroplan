@@ -10,6 +10,32 @@ const CircuitEngine=(()=>{
  const power=a=>a.powerW??(a.area&&a.density?a.area*a.density:0);
  const isDedicated=a=>applianceKind(a)==='fixed'||a.dedicated!=='auto'||['dishwasher','washer','dryer','oven','boiler','heater','floor','ev'].includes(a.template)||(power(a)>=2000&&!['kettle','coffee','microwave'].includes(a.template));
  const compatible=(a,p)=>a.connectionType==='fixed'?p?.type==='outlet':a.mode==='1N'?pointKind(p)==='socket':p?.type==='socket400';
+ // Explicitní vazba: nepřepisovat ruční fáze, nevytvářet druhý prázdný okruh.
+ function linkPlan(a,p,items,circuits,settings){
+  const assignments={...settings.assignments},next=circuits.map(c=>({...c,pointIds:[...c.pointIds],applianceIds:[...c.applianceIds]}));
+  if(!p)return {circuits:next,assignments};
+  if(!compatible(a,p))return {error:'Bod neodpovídá zapojení spotřebiče.'};
+  if(items.filter(x=>x.type==='appliance'&&x.id!==a.id&&x.connectionPointId===p.id&&compatible(x,p)).length>=capacity(p))return {error:'Připojovací bod je již obsazen.'};
+  const prior=next.find(c=>c.applianceIds.includes(a.id)),target=next.find(c=>c.pointIds.includes(p.id));
+  const locks=[a.phases,assignments['a:'+a.id],assignments['p:'+p.id],prior&&assignments['r:'+prior.id],target&&assignments['r:'+target.id]].filter(x=>x?.length);
+  if(locks.some(x=>x.length!==modeCount(a.mode)||x.join(',')!==locks[0].join(',')))return {error:'Konflikt pevných fází. Nejprve upravte ruční fixace.'};
+  if(prior&&prior!==target){
+   if(!target){
+    if(prior.pointIds.length||prior.applianceIds.length!==1||coverage(prior,items).routes.length||prior.kind!==pointKind(p))return {error:'Bod nejprve zařaďte do odpovídajícího okruhu.'};
+    prior.pointIds.push(p.id);prior.applianceIds=[];
+   }else{
+    prior.applianceIds=prior.applianceIds.filter(id=>id!==a.id);
+    if(!prior.pointIds.length&&!prior.applianceIds.length&&!coverage(prior,items).routes.length){
+     if(assignments['r:'+prior.id]&&!assignments['r:'+target.id])assignments['r:'+target.id]=assignments['r:'+prior.id];
+     delete assignments['r:'+prior.id];next.splice(next.indexOf(prior),1);
+    }
+   }
+  }else if(target)target.applianceIds=target.applianceIds.filter(id=>id!==a.id);
+  const key=target?'r:'+target.id:prior?'r:'+prior.id:'p:'+p.id;
+  if(assignments['a:'+a.id]&&!assignments[key])assignments[key]=assignments['a:'+a.id];
+  const error=validate(next,items);return error?{error}:{circuits:next,assignments};
+ }
+ const modeCount=mode=>({'1N':1,'2N':2,'2L':2,'3N':3,'3L':3}[mode]);
  function migrate(items){return items.filter(r=>r.type==='route'&&r.circuit).map(r=>({id:routePlanId(r),kind:r.kind,name:'Původní okruh '+mark({id:routePlanId(r),kind:r.kind}),panelId:r.points[0]?.componentId??null,pointIds:connectedIds(r).slice(1),applianceIds:[],cable:r.cable}));}
  function propose(items,existing,lastId,roomOf=()=>null,roomName=()=> 'Nezařazeno',settings={ln:230}){
   const map=new Map(items.map(a=>[a.id,a])),pointOwners=new Map(),applianceOwners=new Set(),used=new Map(),links=[],groups=[],panels=items.filter(a=>a.type==='panel');
@@ -105,5 +131,5 @@ const CircuitEngine=(()=>{
   }
   return {parts,unique:parts.reduce((n,p)=>n+p.length,0),shared:parts.filter(p=>p.ids.length>1).reduce((n,p)=>n+p.length,0)};
  }
- return {kinds,pointKind,applianceKind,mark,routePlanId,connectedIds,compatible,outlets,migrate,propose,coverage,validate,sharedSegments};
+ return {kinds,pointKind,applianceKind,mark,routePlanId,connectedIds,compatible,outlets,migrate,propose,coverage,validate,sharedSegments,linkPlan};
 })();

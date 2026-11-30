@@ -30,19 +30,20 @@ function validSettings(s){return !!s&&[1,3].includes(s.phaseCount)&&num(s.ln,100
 function validAppliance(a){const n=modes[a.mode];return !!n&&templates.some(t=>t[0]===a.template)&&typeof a.name==='string'&&a.name.trim().length>0&&a.name.length<=80&&['socket','fixed'].includes(a.connectionType)&&['template','estimate','nameplate'].includes(a.source)&&['auto','requested','confirmed'].includes(a.dedicated)&&optional(a.powerW,0.01,1000000)&&optional(a.pf,.01,1)&&optional(a.limitW,.01,1000000)&&optional(a.startA,.01,10000)&&optional(a.area,.01,100000)&&optional(a.density,.01,100000)&&optional(a.connectionPointId,1,Number.MAX_SAFE_INTEGER)&&(a.connectionPointId==null||Number.isSafeInteger(a.connectionPointId))&&(a.branchW==null||(Array.isArray(a.branchW)&&a.branchW.length===n&&a.branchW.every(v=>num(v,0,1000000))&&['1N','2N','3N'].includes(a.mode)))&&(a.nameplateA==null||(Array.isArray(a.nameplateA)&&a.nameplateA.length===n&&a.nameplateA.every(v=>num(v,0,10000))))&&validPhases(a.phases)&&(!a.phases.length||a.phases.length===n)&&a.factors&&['cooking','laundry','heating'].every(k=>num(a.factors[k],0,1))}
 function makeAppliance(key){const t=templates.find(x=>x[0]===key)||templates.at(-1);return {template:t[0],name:t[2],powerW:t[3],mode:t[4],connectionType:t[5],source:'template',pf:null,limitW:null,startA:null,branchW:null,nameplateA:null,phases:[],connectionPointId:null,dedicated:'auto',area:null,density:t[0]==='floor'?150:null,factors:{cooking:1,laundry:1,heating:1}}}
 function calculate(a,s){
- const diagnostics=[],warn=(level,msg)=>diagnostics.push({level,msg});const n=modes[a.mode];
+ const diagnostics=[],warn=(level,msg,code=null)=>diagnostics.push({level,msg,...(code?{code}:{})});const n=modes[a.mode];
  if(!n||!validSettings(s)||!validAppliance(a)){warn('error','Neplatné vstupy výpočtu.');return {installedW:null,designW:null,currents:null,diagnostics}}
  let power=a.powerW??(num(a.area,.01,100000)&&num(a.density,.01,100000)?a.area*a.density:null);
  if(power!==null&&!num(power,.01,1000000)){warn('error','Neplatný příkon.');power=null}
  const pf=a.pf??1;if(!num(pf,.01,1)){warn('error','Neplatný účiník.');return {installedW:power,designW:null,currents:null,diagnostics}}
  if(a.pf==null)warn('warning','Účiník 1 je pouze předpoklad.');
  if(a.source!=='nameplate')warn('warning','Příkon není potvrzen štítkem.');
+ if(['2N','3N','3L'].includes(a.mode)&&!a.branchW&&!a.nameplateA)warn('warning','Rovnoměrné rozdělení zátěže je předpoklad.');
  if(n>s.phaseCount)warn('error','Nedostatek fází pro způsob připojení.');
  if(a.startA!=null)warn('warning','Rozběhový proud je uložen; posouzení jištění není součástí bilance.');
  let nominal=power===null?null:a.mode==='2L'?Array(2).fill(power/(s.ll*pf)):a.mode==='3L'||a.mode==='3N'?Array(3).fill(power/(Math.sqrt(3)*s.ll*pf)):Array(n).fill(power/(n*s.ln*pf));
- if(a.branchW){const sum=a.branchW.reduce((x,y)=>x+y,0);if(power!=null&&Math.abs(sum-power)>Math.max(1,power*.05))warn('warning','Součet výkonů větví neodpovídá příkonu.');if(power===null)power=sum;nominal=a.branchW.map(v=>v/(s.ln*pf))}
+ if(a.branchW){const sum=a.branchW.reduce((x,y)=>x+y,0);if(power!=null&&Math.abs(sum-power)>Math.max(1,power*.05))warn('warning','Součet výkonů větví neodpovídá příkonu.','branchMismatch');if(power===null)power=sum;nominal=a.branchW.map(v=>v/(s.ln*pf))}
  let currents=a.nameplateA??nominal;
- if(a.nameplateA&&nominal&&a.nameplateA.some((v,i)=>Math.abs(v-nominal[i])>Math.max(.2,nominal[i]*.1)))warn('warning','Štítkový proud neodpovídá odhadu z příkonu; použit štítkový proud.');
+ if(a.nameplateA&&nominal&&a.nameplateA.some((v,i)=>Math.abs(v-nominal[i])>Math.max(.2,nominal[i]*.1)))warn('warning','Štítkový proud neodpovídá odhadu z příkonu; použit štítkový proud.','nameplateMismatch');
  if(power===null)warn('missing','Neznámý příkon.');
  if(!currents)warn('missing','Neznámý proud.');
  const factor=(s.scenario==='all'?1:(a.factors?.[s.scenario]??1))*(s.demandFactor??1);
@@ -50,13 +51,20 @@ function calculate(a,s){
  let limit=1;if(a.limitW!=null){if(a.source!=='nameplate')warn('warning','Limit příkonu není potvrzen, nepoužit.');else if(power>0)limit=Math.min(1,a.limitW/power);else warn('missing','Limit nelze použít bez příkonu.')}
  if(a.nameplateA&&limit<1){warn('warning','Štítkový proud zachován i při omezení příkonu.');}
  const fullCurrents=currents?.map(v=>v*(a.nameplateA?1:limit))??null;
- return {installedW:power,designW:power===null?null:power*factor*limit,currents:fullCurrents?.map(v=>v*factor)??null,fullCurrents,diagnostics};
+ return {installedW:power,designW:power===null?null:power*factor*limit,fullDesignW:power===null?null:power*limit,factor,currents:fullCurrents?.map(v=>v*factor)??null,fullCurrents,diagnostics};
 }
 const socketTypes=['socket','socket2','socket3','socket400','outlet'];
 const slots=a=>a.type==='socket2'?2:a.type==='socket3'?3:1;
+// Stejné pravidlo pro nabídku vazby, kapacitu i výpočet. Neověřuje jištění.
+const compatible=(a,p)=>a.connectionType==='fixed'?p?.type==='outlet':a.mode==='1N'?['socket','socket2','socket3'].includes(p?.type):p?.type==='socket400';
+function connectionIssue(a,p,items){
+ if(!compatible(a,p))return 'Bod neodpovídá typu připojení nebo zapojení spotřebiče.';
+ const used=items.filter(x=>x.type==='appliance'&&x.id!==a.id&&x.connectionPointId===p.id&&compatible(x,p)).length;
+ return used>=slots(p)?'Připojovací bod už nemá volnou zdířku / vývod.':null;
+}
 function aggregate(items,s,lightPower=a=>a.watts??null,length=()=>null,circuits=null){
  const map=new Map(items.map(a=>[a.id,a])),groups=[],byPoint=new Map(),byAppliance=new Map(),diag=[],used=new Map();
- const add=(g,level,msg,id=null)=>{const d={level,msg,id,group:g?.id??null};diag.push(d);if(g)g.diagnostics.push(d)};
+ const add=(g,level,msg,id=null,code=null)=>{const d={level,msg,id,group:g?.id??null,...(code?{code}:{})};diag.push(d);if(g)g.diagnostics.push(d)};
  const newGroup=(id,route=null)=>{const g={id,routeId:route?.id??null,panelId:route?.points[0]?.componentId??null,name:route?'Okruh '+route.id:'Nezařazená zátěž '+id,kind:route?.kind??'unassigned',pointIds:[],applianceIds:[],loads:[],diagnostics:[],cable:route?.cable??null,lengthM:route?length(route):null};groups.push(g);return g};
  if(circuits!==null){
   for(const c of circuits){const rs=items.filter(r=>r.type==='route'&&r.circuit&&(r.circuitId??r.id)===c.id),g=newGroup('r:'+c.id,rs[0]||null);
@@ -69,13 +77,13 @@ function aggregate(items,s,lightPower=a=>a.watts??null,length=()=>null,circuits=
  }else for(const r of items.filter(a=>a.type==='route'&&a.circuit)){const g=newGroup('r:'+r.id,r);g.pointIds=[...new Set(r.points.map(p=>p.componentId).filter(x=>x!=null))].filter(id=>map.get(id)?.type!=='panel');for(const id of g.pointIds)byPoint.set(id,g)}
  function groupForPoint(p){if(byPoint.has(p.id))return byPoint.get(p.id);const g=newGroup('p:'+p.id);g.pointIds=[p.id];byPoint.set(p.id,g);add(g,'missing','Bod není přiřazen k okruhu.',p.id);return g}
  for(const a of items.filter(a=>a.type==='appliance')){
-  const p=map.get(a.connectionPointId),compatible=p&&socketTypes.includes(p.type)&&(a.connectionType==='fixed'?p.type==='outlet':p.type!=='outlet');
-  const planned=byAppliance.get(a.id),g=compatible?groupForPoint(p):planned||newGroup('a:'+a.id);g.applianceIds.push(a.id);
+  const p=map.get(a.connectionPointId),validLink=compatible(a,p);
+  const planned=byAppliance.get(a.id),g=validLink?groupForPoint(p):planned||newGroup('a:'+a.id);g.applianceIds.push(a.id);
   if(planned&&planned!==g)add(g,'warning','Spotřebič je připojen do jiného okruhu než byl navržen.',a.id);
-  if(!compatible)add(g,p?'error':'missing',p?'Připojovací bod neodpovídá typu připojení.':'Chybí platný připojovací bod.',a.id);
-  if(compatible){used.set(p.id,(used.get(p.id)||0)+1);if((p.type==='socket400'&&a.mode==='1N')||(!['socket400','outlet'].includes(p.type)&&a.mode!=='1N'))add(g,'error','Způsob připojení neodpovídá bodu.',a.id)}
-  const c=calculate(a,s);g.loads.push({id:a.id,name:a.name,n:modes[a.mode],mode:a.mode,locked:a.phases||[],...c,dedicated:a.dedicated,connectionPointId:a.connectionPointId,source:a.source,pf:a.pf,startA:a.startA});
-  for(const d of c.diagnostics)add(g,d.level,d.msg,a.id);
+  if(!validLink)add(g,p?'error':'missing',p?'Připojovací bod neodpovídá typu připojení nebo zapojení.':a.connectionPointId==null?'Připojovací bod není zvolen (volitelné pro odhad).':'Připojovací bod byl odstraněn; zátěž zůstává v bilanci.',a.id);
+  if(validLink){used.set(p.id,(used.get(p.id)||0)+1);if(connectionIssue(a,p,items))add(g,'error','Více spotřebičů než zdířek / vývodů.',a.id)}
+  const c=calculate(a,s);g.loads.push({id:a.id,name:a.name,n:modes[a.mode],mode:a.mode,locked:a.phases||[],...c,dedicated:a.dedicated,connectionPointId:a.connectionPointId,source:a.source,pf:a.pf,nameplateA:a.nameplateA,startA:a.startA});
+  for(const d of c.diagnostics)add(g,d.level,d.msg,a.id,d.code);
   if((a.dedicated!=='auto'||a.mode!=='1N'||(c.installedW??0)>=2000)&&((!g.routeId&&!g.circuitId)||g.pointIds.length>1))add(g,'warning','Prověřte samostatný okruh pro spotřebič.',a.id);
  }
  for(const a of items.filter(a=>a.type==='light')){
@@ -115,8 +123,8 @@ function aggregate(items,s,lightPower=a=>a.watts??null,length=()=>null,circuits=
  let combinations=1;for(const g of ordered)combinations*=Math.max(1,g.candidates.length);
  const exact=combinations<=50000&&ordered.length<=100;
  if(exact){let best=total.slice(),bestChoices=ordered.map(g=>g.candidates.find(c=>c.phases===g.phases));const chosen=[];function search(i,sum){if(i===ordered.length){if(cmp(score(sum),score(best))<0){best=sum;bestChoices=chosen.slice()}return}const g=ordered[i];if(!g.candidates.length){chosen[i]=null;search(i+1,sum);return}for(const c of g.candidates){chosen[i]=c;search(i+1,plus(sum,c.amps))}}search(0,[0,0,0]);total=best;for(let i=0;i<ordered.length;i++)if(bestChoices[i]){ordered[i].phases=bestChoices[i].phases;ordered[i].amps=bestChoices[i].amps}}
- if(total.slice(0,s.phaseCount).some(x=>x>s.mainA+1e-8))add(null,'error','Překročen limit přívodu. Změňte scénář nebo rozdělení okruhů; výsledek velkých projektů není důkaz nemožnosti jiné kombinace.');
- const breakdown={knownA:[0,0,0],fullA:[0,0,0],reserveA:[0,0,0],knownW:0,reserveW:0,unassignedFree:groups.filter(g=>g.unplannedFree).length,unallocated:0};
+ if(total.slice(0,s.phaseCount).some(x=>x>s.mainA+1e-8))add(null,'error','Scénář překračuje zadaný limit přívodu. Prověřte zátěže a rozdělení fází; snížení scénáře není návrh jištění.');
+ const breakdown={knownA:[0,0,0],fullA:[0,0,0],nominalA:[0,0,0],reserveA:[0,0,0],knownW:0,reserveW:0,unassignedFree:groups.filter(g=>g.unplannedFree).length,unallocated:0};
  for(const g of groups){
   g.knownW=g.loads.filter(a=>!a.reserve).reduce((n,a)=>n+(a.designW??0),0);
   g.socketReserveW=g.loads.filter(a=>a.reserve).reduce((n,a)=>n+(a.designW??0),0);
@@ -126,8 +134,22 @@ function aggregate(items,s,lightPower=a=>a.watts??null,length=()=>null,circuits=
    if(a.reserve)breakdown.reserveA[i]+=a.currents?.[k]??0;
    else{breakdown.knownA[i]+=a.currents?.[k]??0;breakdown.fullA[i]+=a.fullCurrents?.[k]??0}
   }
+  // Nominální obálka používá stejné fáze, bez koeficientů scénáře. Rezerva jen jednou.
+  const fullKnownW=g.loads.filter(a=>!a.reserve).reduce((n,a)=>n+(a.fullDesignW??0),0);
+  for(const [k,i] of g.phases.entries())breakdown.nominalA[i]+=g.loads.filter(a=>!a.reserve).reduce((n,a)=>n+(a.fullCurrents?.[k]??0),0)+(g.free&&k===0?Math.max(0,s.freeSocketW-fullKnownW)/s.ln:0);
  }
- return {version:1,breakdown,optimization:exact?'exhaustive':'heuristic',method:'Součet velikostí proudů, konzervativní odhad; bez výpočtu N.',settings:s,phaseA:total,reserveA:total.map(v=>s.mainA-v),imbalanceA:Math.max(...total.slice(0,s.phaseCount))-Math.min(...total.slice(0,s.phaseCount)),installedW:groups.reduce((n,g)=>n+g.installedW,0),designW:groups.reduce((n,g)=>n+g.designW,0),groups:groups.map(({candidates,...g})=>g),diagnostics:diag,incomplete:diag.some(d=>d.level!=='warning')||groups.some(g=>g.unknown)};
+ if(breakdown.nominalA.slice(0,s.phaseCount).some(x=>x>s.mainA+1e-8))add(null,'error','Nominální zatížení s rezervou překračuje zadaný hlavní jistič. Snížený scénář toto překročení neodstraňuje.');
+ return {version:1,breakdown,optimization:exact?'exhaustive':'heuristic',method:'Součet velikostí proudů, konzervativní odhad; bez výpočtu N.',settings:s,phaseA:total,reserveA:total.map(v=>s.mainA-v),imbalanceA:Math.max(...total.slice(0,s.phaseCount))-Math.min(...total.slice(0,s.phaseCount)),installedW:groups.reduce((n,g)=>n+g.installedW,0),designW:groups.reduce((n,g)=>n+g.designW,0),groups:groups.map(({candidates,...g})=>g),diagnostics:diag,incomplete:diag.some(d=>d.level!=='warning'||['branchMismatch','nameplateMismatch'].includes(d.code))||groups.some(g=>g.unknown)};
+}
+
+// Pouze srovnání zadaných proudů se stávajícím přívodem, nikdy volba ochrany.
+function assessSupply(b){
+ const n=b.settings.phaseCount,limit=b.settings.mainA,scenarioA=b.phaseA.slice(0,n),nominalA=(b.breakdown.nominalA||b.breakdown.fullA).slice(0,n);
+ const maxA=Math.max(0,...scenarioA,...nominalA),over=maxA>limit+1e-8;
+ const incomplete=b.groups.some(g=>g.unknown)||b.breakdown.unallocated>0||b.diagnostics.some(d=>d.level==='missing'||d.level==='error'&&d.group!=null||['branchMismatch','nameplateMismatch'].includes(d.code));
+ const assumed=b.diagnostics.some(d=>d.level==='warning');
+ const candidateA=!incomplete&&b.groups.some(g=>g.loads.length)?[6,10,13,16,20,25,32,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000].find(x=>x+1e-8>=maxA)??null:null;
+ return {status:over?'overload':incomplete?'incomplete':assumed?'estimate':'within',scenarioA,nominalA,maxA,candidateA,incomplete,assumed};
 }
 
 // Kapacita připojovacích míst; nehodnotí jištění, umístění ani současnost.
@@ -149,5 +171,5 @@ function connectionCapacity(items,roomOf=()=>null){
  for(const g of groups.values())for(const k of keys){const c=g.kinds[k];c.missing=Math.max(0,c.required-c.available);c.free=Math.max(0,c.available-c.required);for(const prop of Object.keys(total[k]))total[k][prop]+=c[prop]}
  return {rooms:[...groups.values()],total,issues};
 }
-return {templates,modes,defaults,validSettings,validAppliance,makeAppliance,calculate,aggregate,connectionCapacity};
+return {templates,modes,defaults,validSettings,validAppliance,makeAppliance,calculate,aggregate,connectionCapacity,compatible,connectionIssue,assessSupply};
 })();
