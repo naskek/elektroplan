@@ -1,3 +1,29 @@
+# Ověření workflow 0.3.3 — mezikrok #7
+
+Datum: 30. 11. 2026. Ověřený výchozí main: `822302104c2dccd08335d2ce608bd4e6764d541f`.
+
+- Čtyři hlavní záložky: **Půdorys / Schéma / Kabelové trasy / Zakázka**. Schéma je odvozený SVG přehled elektrické struktury, nikoli soupis místností. Výpočtové tabulky jsou v rozbalovacích podrobnostech. Původní stěny, rozměry a pravoúhlé trasy se nenahrazují.
+- Graf používá existující ID a kompatibilní výslovné vazby; chybné staré připojení nevytváří falešnou větev. Chybějící rozvaděč, nepřiřazené body, neznámé zátěže a nepotvrzený přívod zůstávají viditelné. Přerušované vypínače / RCBO jsou pouze předpoklad; jejich proud a typ se nevymýšlejí.
+- Výběr okruhu myší nebo klávesnicí otevírá členy a původní správu okruhů / fází, najde body v Půdorysu nebo Kabelových trasách. Vlastnosti symbolu odkazují zpět do Schéma a do zvýrazněné řádky soupisu Zakázka. Řazení Podle typu / Podle čísla zůstává.
+- JSON v15 beze změny; žádná druhá kopie logických objektů. Nové volby grafu nejsou ukládána do projektu. Dokončené okruhy, ruční vazby, fázové fixace, ceny, CSV, undo/redo a IndexedDB používají původní model.
+
+## Ověření
+
+- `npm test`: **76 výpočtových kontrol**; 33 položek Node runneru včetně dvou souborových položek s 26 a 19 interními kontrolami. Bez selhání.
+- `npm run test:e2e`: **34 úspěšných scénářů**, 1 opt-in soukromý projekt vynechán, protože nebyl poskytnut. Skutečný instalovaný **Google Chrome 158.0.8127.88**, Playwright channel chrome, Windows. Lokální port 29717 (4173 byl nedostupný).
+- Prázdný plán → místnost / dveře / značky → grafický návrh → přijetí → Kabelové trasy / vytvoření trasy → Zakázka / cena → CSV → F5 → import JSON. Návrh i ceny mají undo/redo. Bez automatických fyzických vazeb.
+- Nové kontroly: přesně čtyři kroky a jejich další akce; graf ihned bez tabulek; výběr z klávesnice; změna ruční fáze a názvu; přechody po ID schéma ↔ plán ↔ soupis; přesun bodu a opakovaný návrh bez změny členství / fixací; dvě skříně, okruh bez skříně, neznámý příkon, 2N při jednofázovém přívodu a nekompatibilní stará vazba 230 V.
+- Zachována sada #1: explicitní připojení, neplatné / roztržené vazby, scénáře a nominální překročení. Import v1–v14 a v15 roundtrip, chybné importy, místní záloha a konflikt revizí, pravoúhlé rohy, vlastní kabely a ceny, změny polohy a vrstvy.
+- Snímky Schéma (včetně částečného stavu) vizuálně zkontrolovány; Schéma i Zakázka ověřeny při šířkách 390, 768, 1024, 1440 px. Úzký graf má vlastní vodorovný posuv bez rozšíření stránky.
+
+## Hranice a další práce
+
+#7 zůstává otevřený. Toto je funkční UX nad stávajícím modelem, nikoli dokončení #8–11. Stabilní roomId a explicitní místnost (#8), logické body bez XY, migrace a řízená invalidace (#9), rozvětvené vedení, neznámé délky a zastaralost tras (#10), plná integrace takového modelu do výkazu (#11) zbývají. Dnešní nové návrhy stále používají geometricky odvozené místnosti a výkaz obsahuje označené hrubé odhady délek. Přístroje, jištění, SPD a normový soulad nejsou ověřeny. Ověření se týká syntetických projektů, nikoli konkrétního bytu.
+
+CI a Pages se ověřují po push; jejich stav je uveden v aktualizaci issue #7. Následují historické záznamy předchozích verzí.
+
+---
+
 # Ověření Spotřebiče 0.3.2 — tři dohodnuté body #1
 
 Datum: 30. 11. 2026. Výchozí main: `71461f158ad8933f12cea89ec4c7ca847d50e0ac`.

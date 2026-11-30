@@ -22,3 +22,15 @@ Tok závislostí: půdorys → inventář/schéma → umístění/trasy → výk
 V15 zůstává v prvním kroku beze změny. Před zavedením nového formátu navrhnout explicitní migraci existujících prvků/okruhů s uchováním ID, souřadnic, tras, vazeb, nastavení a cen; nikdy nevyvozovat jistou místnost z nejednoznačné polohy. Nový kontrakt musí projít round-trip testy, undo/redo, IndexedDB a reálnými browser scénáři. Nezavádět nekompatibilní strukturu dříve, než ji umí obsloužit editor i výpočtová jádra.
 
 Další práce: #8 stabilní místnosti, #9 logická topologie bez XY, #10 fyzické umístění/segmenty, #11 integrace výkazu. Předběžné výpočty nejsou doklad souladu s ČSN.
+
+## Implementovaný mezikrok 0.3.3 (30. 11. 2026)
+
+Výchozí main byl před úpravou ověřen na `822302104c2dccd08335d2ce608bd4e6764d541f`. Čtyři hlavní záložky nyní odpovídají Půdorys → Schéma → Kabelové trasy → Zakázka. Interní klíč `calc` zůstává pro Schéma, `routes` je samostatný krok. Původní kreslení stěn ani pravoúhlý editor se nenahrazují. Neaktivní historický panel Rozvaděč není další hlavní záložka.
+
+`schema-ui.js` je odvozený SVG pohled nad `items`, `circuits` a výsledkem stávajícího LoadEngine. Členství se čte z `pointIds`, `applianceIds` a výslovných `connectionPointId`; nedochází k duplikaci entit ani k vyvozování spojení z křížení čar. Automatická kompozice sdružuje okruhy podle `panelId`. Přívod a předpokládaná ochrana jsou zřetelně předběžné, chybějící rozvaděč a nezařazené body se neztrácejí. Řetěz na obrázku není podrobné zapojení světelných spínačů. Přepočet používá dosavadní demandOnly návrh s kontrolou zastaralého náhledu; ruční fyzické vazby se automaticky nevytvářejí.
+
+Výběr okruhu otevírá původní správu členství a fází, odkazuje na stejné ID v plánu / trasách. Vlastnosti symbolu odkazují do Schéma a do zvýrazněné řádky Zakázka; soupis zůstává jediný v horní části Zakázka včetně obou řazení. Podrobné výpočty a rozpočtové odhady se pouze přesunuly do rozbalovacích detailů, datové vzorce se nemění.
+
+Projektový kontrakt **v15 se nemění**, migrace do nové logické struktury neproběhla. Výběr v grafu a zvýraznění soupisu jsou pouze dočasný stav UI. Stávající importy, autosave/IndexedDB, historie, ceny a CSV používají původní model. Přesun zachovává již uložené členství a ruční fázové fixace; nové dosud nezařazené prvky se nadále navrhují podle geometricky odvozených místností. Graf nepotřebuje XY pro vlastní kompozici, ale aplikace a validátor v15 je pro elektrické prvky stále vyžadují. To **nesplňuje** akceptaci nezávislé topologie bez souřadnic.
+
+Zůstává otevřeno: #8 stabilní roomId a explicitní přiřazení nejednoznačných místností; #9 nezávislá logická inventura a migrace, řízená invalidace návrhu, úplný kontrakt ochran; #10 vazba umístění a skutečného rozvětveného vedení, neznámé délky a zastaralost tras; #11 integrace této nové struktury s výkazem. Hrubé délkové odhady v nynějším výkazu zůstávají označené jako odhady. #7 proto zůstává otevřený.
