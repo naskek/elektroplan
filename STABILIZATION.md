@@ -1,3 +1,33 @@
+# Ověření 0.4.0 — logická Schéma #9
+
+Datum: 30. 11. 2026. Výchozí main ověřen přes GitHub i následný `git fetch`: `5df9bf3351dd1f74ba9e4d1bb0f6075b39153852` (0.3.4), bez cizích změn. Původní složka Windows je prázdná a nepřijímá zápis; samostatný čistý klon z předchozí ověřené kopie v `C:/Users/naskek/AppData/Local/Temp/elektroplan-issue9`, origin přepnut na naskek/elektroplan. Soukromé soubory z předchozího projektu nebyly kopírovány ani použity.
+
+## Výsledek a datový kontrakt
+
+- JSON v16: jedny kanonické `prvky` / `okruhy`, elektrické objekty bez povinného XY, samostatný TopologyEngine a odvozená stabilní ID uzlů / vazeb. Žádná kopie inventáře. V16 se nepředstírá jako zpětně kompatibilní v15.
+- Migrace v1–v15 zachová identity, připojení, ruční fáze, známý i neznámý výkon, větve 2N, staré kabely a jejich geometrii / svislé délky, ceny, opravy a roomState. Vadná vstupní data nenahradí aktuální projekt. Staré nekompatibilní vazby se diagnostikují a zachovají.
+- Podpis přijatého zadání nezahrnuje XY, natočení, názvy ani stav místností. Změna elektrických vstupů je viditelná jako požadavek na přepočet; Použít návrh zachová existující ruční rozhodnutí. Nezafixované fáze jsou živý předběžný návrh, nikoli automaticky potvrzené projektové rozhodnutí.
+- Změna členství / panelu / kabelu už nevyžaduje odstranění trasy. Původní fyzický kabel zůstává uložen, má verzovanou kontrolní informaci a explicitní stav k ověření. Přepočet ji nemaže; potvrzení vyžaduje soulad trasy se současným schématem a polohami. Metráž a ceny zůstávají, dotčený výkaz je neúplný.
+- Schéma: přívod → hlavní vypínač → rozvaděč → okruhy. Žádné předpokládané RCBO na jednotlivých větvích. Jištění zatím neurčeno; nominály / typy ochran / SPD nevymyšleny. Výběr okruhu otevře členství a fáze. V grafu je pouze stav tras, žádná fyzická metráž a žádný samostatný soupis místností.
+- Existující automat může být explicitně neznámý (`mainA:null`), nelze jej potvrdit jako nulový nebo dostatečný. Fixace `r:` / `p:` / `a:` a fáze spotřebiče se kontrolují společně; konflikty zůstávají viditelné. Původní 1500 W model rezervy beze změny, přepínač z #1 není součástí #9. Hlavní graf uvádí instalované známé zatížení odděleně.
+- Neumístěný bod lze vybrat ze Zakázka a umístit do půdorysu pod stejným ID; před umístěním jeho délka není známá. Čtyři hlavní kroky, kreslení stěn / kót, roomId z #8 a původní pravoúhlé trasy zůstávají.
+
+## Lokální důkazy
+
+- `npm test`: **95 logických kontrol**, **52 položek Node runneru** (původní dvě souborové položky obsahují 19 a 26 interních testů místo jedné). Zahrnuje všech 82 kontrol 0.3.4 a 13 nových kontrol TopologyEngine / fází / neúplného kabelového výkazu. Bez chyby.
+- `npm run test:e2e`: **47 prošlo, 1 přeskočen**, skutečný instalovaný **Google Chrome 158.0.8127.88**, channel chrome, Windows. Port závěrečného běhu **51843**. Přeskočen jen původní opt-in soukromý byt, který nebyl poskytnut.
+- Sedm nových browser scénářů: logické body / panel / 2N bez XY → Schéma / Zakázka / CSV / JSON / F5 / umístění / undo; posun / změna měřítka / otočení / pořadí / přejmenování / rozdělení místnosti bez změny elektrických vazeb; editace členství u skutečného kabelu a jeho uchování při undo / redo / importu / F5; změna příkonu → řízený přepočet → zachované ruční fáze / kabel → výslovná kontrola trasy; neznámý přívod / jednofázový konflikt / chybné staré připojení bez tichého přepojení; samostatné roundtripy všech v1–v15 včetně tras od v9 a spotřebičů od v14; vadná verze topologie / duplicitní členství / vadné XY / neplatný panel bez nahrazení projektu.
+- Zachovány všechny dosavadní #8 roomId, #1 load / připojení / scénáře a celý prázdný projekt → Půdorys → Schéma → Kabelové trasy → Zakázka / ceny / CSV / JSON / IndexedDB. Dva rozvaděče / žádný rozvaděč, neznámé příkony a nedostatek fází z původních scénářů zůstaly zelené.
+- Snímky Schéma, konfliktů a soupisu ověřeny na **390 / 768 / 1024 / 1440 px**. Graf má vlastní posuv; stránka nemá vodorovný přetok. Snímky jsou jen ze syntetických projektů v ignorovaném test-results. Soubory JS ověřeny na syntaxi, `git diff --check` čistý.
+
+## Meze přejímky
+
+#9 zůstává otevřený pro praktické potvrzení uživatelem. Nejde o ověření jeho konkrétního bytu nebo elektroinstalace. Neznámé údaje a staré trasy jsou úmyslně viditelné. Schéma nepřidává vlastní normový engine; ochranné přístroje ani jejich ruční výběr / ověření nejsou hotové (#3). Starší prostorový RCBO scénář v rozpočtu se zachovává pouze jako označená varianta. Úplná fyzická rozvětvená topologie, stavební podmínky / společné trasy a neznámé svislé délky jsou #10; další integrace množství a cen #11. Přepínač rezervy je samostatný požadavek #1. Kritéria se mají vyhodnotit podle tohoto rozsahu, ne jako plný projekt podle ČSN.
+
+Před push se main znovu ověřuje a odesílá pouze fast-forward; CI a Pages se kontrolují po zveřejnění. Jejich konkrétní odkazy a stav přejímky jsou v issue #9. Níže zůstává historický záznam předchozích verzí.
+
+---
+
 # Ověření 0.3.4 — trvalé místnosti #8
 
 Datum: 30. 11. 2026. Před prací ověřen main / HEAD `219477824bb459473db4febe97cf26cbf3925ea6` (0.3.3), čistý klon. Původní pracovní složka Windows byla prázdná a test zápisu selhal; implementace a ověření proběhly v `C:/Users/naskek/AppData/Local/Temp/elektroplan-issue8`. Před publikací byl vzdálený main znovu porovnán. Soukromá data nebyla použita.

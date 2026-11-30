@@ -1,6 +1,6 @@
 # ADR 001 — Oddělení půdorysu, elektrické topologie a tras
 
-Stav: geometrická identita #8 implementována v 0.3.4; oddělená topologie a fyzický model #9–11 zůstávají návrhem.
+Stav: #8 implementováno v 0.3.4; logická topologie a migrace #9 implementována v 0.4.0 / JSON v16. Úplný fyzický model #10, integrace #11 a normový návrh ochran #3 zůstávají otevřené. Starší části níže jsou historickým záznamem rozhodnutí.
 
 ## Kontext a technologické rozhodnutí
 
@@ -53,3 +53,40 @@ Překryv se počítá ze skutečných buněk, nikoli z obálky nebo názvu. Kand
 - `estimateResolver().rooms` poskytuje živou geometrii s trvalým `id` a referencí `record` na metadata. Název čte `roomTitle(id)`, efektivní výšku `roomHeight(room)`. Osvětlení, návrh okruhů, kapacity, Schéma a Zakázka sdílejí resolver. Neexistuje druhá kopie inventáře.
 
 Koncept geometrie se indikuje při chybějícím měřítku, nerozpoznaných prostorech, stěně mimo uzavřené obrysy nebo konfliktní příslušnosti. Jde o diagnostiku, nikoli novou povinnou potvrzovací proceduru. Přechod do Schéma zůstává možný. Schéma bez XY, úplná invalidace výsledků a fyzická topologie jsou nadále #9–11; #8 je nerozšiřuje.
+
+
+## #9 — rozhodnutí a kontrakt 0.4.0 / JSON v16
+
+### Jedna logická identita, volitelné umístění
+
+Nezavádíme druhý uložený inventář se synchronizačními kopiemi. `prvky` je kanonický seznam identit: elektrické typy `TopologyEngine.types` mají `id`, parametry a vazby, ale `p` je volitelné / null. `rotation` je pouze vlastnost umístění. Architektura (`room`, `wall`, `name`, otvory, kóty, vodítka) a fyzické `route.points` své geometrické požadavky zachovávají. `okruhy` je samostatný logický seznam s `id`, `kind`, `name`, `panelId`, `pointIds`, `applianceIds` a rozpočtovým `cable`; neodvozuje se z kreslených kabelů. Není nutné, aby měl okruh trasu, ani aby jeho členové měli polohu. Číslo ID se při přesunu ani změně typu místnosti nemění. Nové ID přiděluje dosavadní monotónní `seq`; undo nevrací čítač, explicitní import jej obnoví nejméně nad všemi uloženými ID. Historická kolize čísla okruhu a jeho staré trasy je přípustná, protože jde o odlišné druhy entit.
+
+`TopologyEngine.graph(items,circuits)` poskytuje verzi 1: uzly `item:<id>`, `circuit:<id>`, `supply` a placeholder `main:<panelId>`. Vazby mají stabilní odvozená ID `connection:<applianceId>`, `membership:<memberId>`, `feed:<circuitId>`, `supply:<panelId>`, `panel:<panelId>`. Tato ID neobsahují XY ani název; jejich konec lze explicitně změnit bez přejmenování vazby. Jde o virtuální ID nad uloženým odkazem, nikoli druhou sadu uložených hran. Neplatná vazba má `valid:false`, chybějící přívod okruhu `from:null`. Placeholder hlavního vypínače není vybraný výrobek ani ověřené zapojení. Graf není schéma jednotlivých vodičů či ovládání světel.
+
+`TopologyEngine.members` používá stejnou prioritu jako LoadEngine: kompatibilní výslovné připojení spotřebiče do bodu má přednost před jeho starou plánovanou potřebou. Při neshodě zůstává plánovaná vazba uložená a bilance ji diagnostikuje; nesmí se započítat druhý příkon. Nekompatibilní odkaz není připojenou větví. LoadEngine a CircuitEngine přijímají logické objekty bez XY; návrh nových bodů je deterministický podle roomId, typu a ID, nikoli vzdálenosti. Rozšířený návrh může nabídnout novou fyzickou vazbu, ale nadále vyžaduje její výslovné potvrzení.
+
+### Přepočet a kontrola tras
+
+`topologyState:{version:1,reviewed:null|string}` uchovává kanonický podpis posledního výslovně přijatého zadání. Podpis `TopologyEngine.inputs` obsahuje logické typy / parametry / vazby, členství a kabely okruhů, nastavení bilance a účinnost převodu toku světla. Vylučuje XY, natočení, názvy a příslušnost / konflikt místnosti, řadí objekty a klíče. Podpis je přesný JSON, nikoli kolizní hash ani záloha druhého inventáře. Ochranný limit importu je 20 milionů znaků. Změna zadání označí Schéma k přepočtu; hodnoty bilance jsou živým náhledem současných vstupů. Přijetí návrhu je jedna undo operace a nezmění existující ruční vazby, fixace ani kabely. Ani přijatý podpis není odborné schválení projektu.
+
+Každý fyzický kabel `route` s `circuit:true` může mít `topologyReview:{version:1,electrical:string,legacy:boolean}`. Podpis zahrnuje pouze jeho logický okruh, členy a připojené spotřebiče, příslušné ruční fáze, fáznost / napětí přívodu a u osvětlení převod lm/W. Nová trasa získá výchozí kontrolní záznam při vytvoření; stará při migraci dostane `legacy:true`. Nejde o stav odborné revize. Záznam se při běžném renderu, přepočtu ani exportu nepřepisuje. `routeIssues` porovná vazby, panel, kabel a zadání, ověří existenci a polohu koncových bodů a označí původní trasu z importu. Nezávisí na místnostech ani jejich názvech. Původní polyline / waypoints, kabel, svislé délky a ID zůstávají zachovány.
+
+Úprava členství / rozvaděče / kabelu již nevyžaduje mazání fyzické trasy. Validátor v16 dovolí uložit takovou historickou trasu s platným verzovaným kontrolním záznamem, ale neprohlásí ji za aktuální elektrické spojení. Geometrický formát / hranice / pravoúhlé body se nadále kontrolují. Neoznačené nové trasy a importy v1–v15 podléhají původní přísné kontrole spojení. Potvrdit kontrolu lze až po přísné kontrole proti současným obvodům a polohám; pouhý Přepočítat nevymaže varování. Kabel k ověření zůstane ve výkazu s původní délkou a neúplným stavem. Původní editor při vědomém přesunu značky nadále posouvá navázaný koncový bod a zachovává pravoúhlé waypointy; elektrické členství nemění. Úplná rozvětvená fyzická topologie a montážní podmínky jsou #10.
+
+### Migrační tabulka a atomické načtení
+
+| Vstup | Zpracování | Zachované údaje |
+| --- | --- | --- |
+| v1 | Dosavadní obrázkový projekt a validace kalibrace | PNG, měřítko / neznámé měřítko, prvky a jejich ID |
+| v2–v8 | Dosavadní kresba / obrázek; žádné elektrické okruhové trasy před v9 | Stěny, značky, otvory / kóty podle původních validačních pravidel, zobrazení |
+| v9–v14 | Dosavadní CircuitEngine.migrate z `route.circuit`, kontrola před migrací | ID okruhu `circuitId ?? route.id`, panel, členové, kabely, geometry a délky; v14 také spotřebiče a ruční vazby |
+| v15 | Převzít `okruhy` a případný `roomState` bez nového návrhu | Veškerá logická ID, ruční členství, fáze, výkon / štítkové údaje / větve, připojení, trasy, ceny / opravy délek |
+| v16 | Vyžaduje `topologyState.version:1`; volitelné XY elektrických objektů a platné review tras | Stejný kontrakt pro JSON, IndexedDB, export a snapshot |
+
+Po validaci v1–v15 se doplní `topologyState.reviewed:null` a výslovné legacy review starých okruhových tras. Přetrvávající `roomState.version:1` a resolver z #8 se nemění; nejednoznačné místnosti se nehádají. Vadný projekt je odmítnut před nahrazením otevřeného stavu; neplatné staré odkazy spotřebičů, které už v15 podporoval jako diagnostiku, se zachovávají. Budoucí verze topologie ani vadný review objekt se nepřijme. V16 není zpětně čitelná aplikací 0.3.x; žádný nepravdivý export v15 s novými významy.
+
+### Neznámé a ruční rozhodnutí
+
+`loadSettings.mainA:null` je výslovně neznámý existující automat. Výchozí hodnoty starých projektů se nemění. Bilance neporovnává odběr s nulou, vrací neúplný stav a nulové rezervní proudy nenahrazuje odhadem; `reserveA` je pro neznámý limit pole null. Ruční fáze na okruhu (`r:`), bodu (`p:`), spotřebiči (`a:`) i `appliance.phases` se kontrolují společně. Nedostatek fází / rozpor pořadí vícefázových větví zůstává chybou, nic se tiše nepřepojuje.
+
+Schéma nevykresluje předpokládané RCBO; jištění a typ / proud hlavního vypínače jsou neurčené. Normový výběr zařízení, SPD a varianty ochran jsou #3; nutný je ověřený text aktuálních ČSN a odborná validace. Starší prostorový rozpočtový scénář v Zakázka zůstává označenou variantou. #9 nemění globální 1500 W model rezervy; uživatelský přepínač je samostatný sousední požadavek #1. Soupis a ceny zůstávají jednotné; podrobnější společné úseky / neznámé montážní objemy jsou #10/#11.
