@@ -58,6 +58,7 @@ function syncMode(){
   document.querySelector('[data-tool="scale"]').disabled=manual;
 }
 function drawBackground(){
+  if(typeof resetSchemaSelection==='function')resetSchemaSelection();
   viewport={x:0,y:0,z:1};focusedCircuitId=null;applyViewport(false);
   $('bg').replaceChildren();$('planDefs').replaceChildren();
   if(manual){
@@ -695,6 +696,7 @@ function buildObjectEditor(host,a,side,popup=false){
     if(seg){const p=document.createElement('p');p.textContent='Délka: '+fmt(Math.round(dist(seg.a,seg.b)*10))+' mm';host.append(p)}
   }
   if(a.type==='appliance')buildApplianceEditor(host,a);
+  if(typeof schemaForItem==='function'&&!architectural(a)){const c=schemaForItem(a);if(c)editorButton(host,'Zobrazit ve schématu',()=>openSchemaCircuit(c.id));if(symbolTypes.includes(a.type)||a.type==='appliance')editorButton(host,'Najít v soupisu Zakázka',()=>findInventoryItem(a.id));}
   if(a.type==='route'&&a.circuit)buildGroupEditor(host,'r:'+CircuitEngine.routePlanId(a));
   if(['socket','socket2','socket3','socket400','outlet','panel'].includes(a.type))buildLoadNavigation(host,a);
   editorButton(host,'Odstranit',()=>{
@@ -1213,7 +1215,7 @@ function drawElectricalLayers(){
     if(a.type==='route'){if(!separated)drawRoute(a,rg);drawMarking(a,rg,r)}
     else{
       if(a.id===selectedId)el('rect',{x:a.p.x-r*1.8,y:a.p.y-r*1.8,width:r*3.6,height:r*3.6,rx:r*.25,fill:'#e0f2fe','fill-opacity':.55,stroke:'#0284c7','stroke-width':1,'vector-effect':'non-scaling-stroke','pointer-events':'none'},eg);
-      if(active&&(active.pointIds.includes(a.id)||active.panelId===a.id)){const done=pending.some(p=>p.componentId===a.id)||CircuitEngine.coverage(active,displayed).done.includes(a.id);el('circle',{cx:a.p.x,cy:a.p.y,r:r*1.65,fill:'none',stroke:done?'#15803d':'#d97706','stroke-width':2,'vector-effect':'non-scaling-stroke','pointer-events':'none'},eg)}
+      if(active&&(active.pointIds.includes(a.id)||active.applianceIds.includes(a.id)||a.type==='appliance'&&active.pointIds.includes(a.connectionPointId)||active.panelId===a.id)){const done=pending.some(p=>p.componentId===a.id)||CircuitEngine.coverage(active,displayed).done.includes(a.id);el('circle',{cx:a.p.x,cy:a.p.y,r:r*1.65,fill:'none',stroke:done?'#15803d':'#d97706','stroke-width':2,'vector-effect':'non-scaling-stroke','pointer-events':'none'},eg)}
       drawSymbol(a,eg,r);drawMarking(a,eg,r);
     }
   }
@@ -1430,7 +1432,7 @@ function updateCircuitDesign(){
  const panelOptions=[['','Nepřiřazen'],...items.filter(a=>a.type==='panel').map(a=>[a.id,elementMark(a)])];
  if(!circuits.length)add(host,'Zatím žádné okruhy. Nejprve použijte návrh výše a potvrďte jej tlačítkem Použít návrh.');
  for(const c of circuits){
-  const cov=CircuitEngine.coverage(c,items),g=balance.groups.find(g=>g.circuitId===c.id),box=document.createElement('div');box.className='circuitCard';host.append(box);
+  const cov=CircuitEngine.coverage(c,items),g=balance.groups.find(g=>g.circuitId===c.id),box=document.createElement('div');box.className='circuitCard';box.dataset.schemaCircuit=c.id;host.append(box);
   const card=box,head=document.createElement('div');head.className='circuitHead';card.append(head);const title=document.createElement('strong');title.textContent=CircuitEngine.mark(c)+' · '+c.name;title.style.color=circuitColor(c.id);head.append(title);editorButton(head,'Zobrazit na plánu',()=>focusCircuit(c));if(!cov.routes.length){const b=editorButton(head,'Zakreslit trasu',()=>beginCircuitRoute(c));b.disabled=!c.pointIds.length||c.panelId==null;if(c.kind!=='lighting'){const p=editorButton(head,'Navrhnout trasu',()=>beginCircuitRoute(c,true));p.disabled=b.disabled;}}
   add(box,'Výpočtový příkon '+fmt(g?.designW||0)+' W · '+(g?.phases.length?g.phases.map(p=>'L'+(p+1)).join('+'):'fáze neurčeny')+' · '+(g?.amps?fmt(Math.max(...g.amps))+' A':'? A'));
   add(box,'Trasa: '+cov.done.length+'/'+c.pointIds.length+' bodů'+(cov.routes.length?' · '+fmt(g?.lengthM||0)+' m':' · nezakreslena'),cov.remaining.length?'warn':'muted');
@@ -1951,14 +1953,15 @@ $('projectFile').onchange=async e=>{
 
 const workflowSteps=[
  ['plan','Půdorys','Nakreslete místnosti a přidejte značky vybavení. Rozměry jsou volitelné.'],
- ['calc','Elektroinstalace','Společný návrh okruhů, kabelů, fází a rozvaděče.'],
+ ['calc','Schéma','Elektrická topologie ze značek půdorysu. Vyberte okruh pro úpravy.'],
+ ['routes','Kabelové trasy','Zakreslete kabely původním pravoúhlým editorem a ověřte jejich délky.'],
  ['report','Zakázka','Materiál, práce a vaše jednotkové ceny.']
 ];
 function workflowForTool(t){if(t==='route')return 'routes';if(t!=='select'&&t!=='erase')return 'plan';return null}
 function showWorkflow(step){
  if(step==='electric')step='plan';if(step==='panel')step='calc';
  if(step!==workflowStep){$('calcProposal').hidden=true;$('estimateInstallation').hidden=false;$('calcOverview').hidden=false;}
- const top=step==='routes'?'calc':step;if(!workflowSteps.some(x=>x[0]===top))return;
+ const top=step;if(!workflowSteps.some(x=>x[0]===top))return;
  workflowStep=step;const i=workflowSteps.findIndex(x=>x[0]===top),drawing=step==='plan'||step==='routes';
  $('stepNumber').textContent='KROK '+String(i+1).padStart(2,'0');$('stepTitle').textContent=workflowSteps[i][1];$('stepHint').textContent=workflowSteps[i][2];
  for(const el of document.querySelectorAll('[data-stage]'))el.hidden=!el.dataset.stage.split(' ').includes(step);
@@ -1976,7 +1979,7 @@ function updateWorkflowOverview(b){
  const add=(host,tag,t,cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=t;host.append(e);return e};
  if(workflowStep==='routes')refreshRouteChoice();
  const quick=$('routeQuick');quick.replaceChildren();add(quick,'strong',routed+' / '+circuits.length+' okruhů s trasou');add(quick,'div',circuits.length-routed+' zbývá zakreslit.');
- if(!circuits.length)add(quick,'p','Nejprve vytvořte okruhy v kroku Výpočet.');
+ if(!circuits.length)add(quick,'p','Nejprve navrhněte okruhy v kroku Schéma. Délky vyžadují měřítko a skutečné trasy.');
  if(typeof updateEstimateViews==='function')updateEstimateViews();
  if(!['calc','panel'].includes(workflowStep))return;
  const host=$(workflowStep==='calc'?'calcOverview':'panelOverview');host.replaceChildren();
@@ -2015,7 +2018,7 @@ function refreshRouteChoice(){
 }
 function initWorkflowUI(){
  for(const b of document.querySelectorAll('[data-step]'))b.onclick=()=>navigateWorkflow(b.dataset.step);
- $('nextStep').onclick=()=>{const i=workflowSteps.findIndex(x=>x[0]===(workflowStep==='routes'?'calc':workflowStep));if(i<workflowSteps.length-1)navigateWorkflow(workflowSteps[i+1][0])};
+ $('nextStep').onclick=()=>{const i=workflowSteps.findIndex(x=>x[0]===workflowStep);if(i<workflowSteps.length-1)navigateWorkflow(workflowSteps[i+1][0])};
  $('closeProperties').onclick=()=>{clearSelection();render();drawPreview()};
  const openReport=id=>{navigateWorkflow('report');if(workflowStep==='report'&&id)$(id).open=true};
  $('planReport').onclick=()=>openReport(null);$('checkConnections').onclick=()=>openReport('connectionsSection');$('routeReport').onclick=()=>openReport('sharedSection');

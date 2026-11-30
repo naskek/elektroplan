@@ -54,7 +54,7 @@ test('route corner flips, move follows connection, undo and Cyrillic shortcuts',
 });
 
 test('all workflow stages, preserved layers and responsive viewport',async({page})=>{
- for(const step of ['calc','report','plan']){await page.locator(`[data-step=${step}]`).click();await expect(page.locator(`[data-step=${step}]`)).toHaveAttribute('aria-current','step');}
+ for(const step of ['calc','routes','report','plan']){await page.locator(`[data-step=${step}]`).click();await expect(page.locator(`[data-step=${step}]`)).toHaveAttribute('aria-current','step');}
  await page.locator('summary').filter({hasText:'Vrstvy a zobrazení'}).click();await page.locator('#showAppliances').uncheck();await page.locator('[data-step=plan]').click();await expect(page.locator('#showAppliances')).not.toBeChecked();
  for(const width of [390,768,1024]){await page.setViewportSize({width,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.locator('#undo').scrollIntoViewIfNeeded();await expect(page.locator('#undo')).toBeInViewport({ratio:1});await expect(page.locator('#cancel')).toBeInViewport({ratio:1});}
 });
@@ -93,7 +93,7 @@ test('tool changes and export preserve draft when cancellation is chosen',async(
  await page.locator('[data-step=calc]').click();await page.locator('#editRoutes').click();await page.locator('[data-tool=route]').click();await page.locator('#routeKind').selectOption('other');await at(page,200,200);await at(page,300,400);
  const draft=await page.evaluate(()=>JSON.stringify(pending));
  page.once('dialog',d=>d.dismiss());await page.locator('[data-tool=select]').first().click();expect(await page.evaluate(()=>JSON.stringify(pending))).toBe(draft);
- page.once('dialog',d=>d.dismiss());await page.locator('[data-step=plan]').click();await expect(page.locator('[data-step=calc]')).toHaveAttribute('aria-current','step');
+ page.once('dialog',d=>d.dismiss());await page.locator('[data-step=plan]').click();await expect(page.locator('[data-step=routes]')).toHaveAttribute('aria-current','step');
  page.once('dialog',d=>d.dismiss());await page.locator('#export').click();expect(await page.evaluate(()=>JSON.stringify(pending))).toBe(draft);
  await page.locator('#undo').click();expect(await page.evaluate(()=>pending.length)).toBe(1);await page.locator('#redo').click();expect(await page.evaluate(()=>pending.length)).toBe(2);
 });

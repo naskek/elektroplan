@@ -1,0 +1,10 @@
+.schemaScroll{overflow:auto;max-width:100%;border:1px solid #dbe3ed;border-radius:9px;background:#f8fafc}
+.schemaScroll svg{display:block;width:860px;height:auto;min-height:0;max-width:none;max-height:none;background:transparent;box-shadow:none;font:15px system-ui,sans-serif;color:#1e293b}
+.schemaScroll text{fill:#1e293b}.schemaScroll .schemaSmall{font-size:12px;fill:#475569}.schemaScroll .schemaPanel{font-weight:650;fill:#0369a1}
+.schemaWire{fill:none;stroke:#64748b;stroke-width:2}.schemaBox{fill:white;stroke:#94a3b8;stroke-width:1.5}.partial{stroke-dasharray:6 4}
+.schemaCircuit rect{fill:white;stroke:#0369a1;stroke-width:1.5}.schemaCircuit[role=button]{cursor:pointer;outline:none}.schemaCircuit[role=button]:hover rect,.schemaCircuit:focus rect,.schemaCircuit.selected rect{fill:#e0f2fe;stroke:#075985;stroke-width:3}
+.schemaActions{display:flex;flex-wrap:wrap;gap:8px}.schemaPhaseSummary,.schemaStatus{font-size:13px;line-height:1.6}.inventorySelected{background:#e0f2fe}
+#schemaSelection>details{margin:10px 0}#schemaSelection details button{margin:4px}#schemaGraph p{margin:8px 0}
+
+#calcWorkspace:has(#calcProposal:not([hidden])) #schemaGraph,#calcWorkspace:has(#calcProposal:not([hidden])) #schemaSelection{display:none}
+@media(max-width:760px){main#workspaceMain[data-view=summary]>.left{order:2}main#workspaceMain[data-view=summary]>.workPage:not([hidden]){order:1}}
