@@ -117,6 +117,8 @@
   if(inventory)estimate.append(readableClone(inventory));
   if(bill)estimate.append(readableClone(bill));
   el('p',estimate,'printWarning','Ceny a rozsah jsou orientační; neznámé položky a délky nejsou zahrnuty do konečné ceny.');
+  // Hlavička patří na první skutečný list; jinak by A4 na šířku vytisklo prázdnou úvodní stránku.
+  root.querySelector('.printSheet')?.prepend(header);
   return root;
  }
  function initPrintUI(){
