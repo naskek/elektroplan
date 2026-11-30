@@ -9,7 +9,13 @@ const EstimateEngine=(()=>{
   const add=(key,name,cable,horizontal,vertical,ends,source,complete=true)=>{const base=horizontal==null?null:horizontal+(vertical??0)+ends;rows.push({key,name,cable,horizontal,vertical,ends,reserve,total:base==null?null:base*(1+reserve/100),source,complete:complete&&horizontal!=null&&vertical!=null});};
   for(const r of routes){const stale=routeStatus(r).length>0;add('route:'+r.id,'K-'+r.id,r.cable,meters?distance(r.points)*meters:null,r.vertical,0,stale?'Původní kabel – k ověření':'Zakreslený kabel',!stale);}
   for(const c of circuits){
-   const cov=CircuitEngine.coverage(c,items);if(cov.routes.length)continue;
+   const cov=CircuitEngine.coverage(c,items);
+   if(cov.routes.length){
+    // Částečně zakreslený okruh není kompletní množství. Zachovat známé kabely a přiznat chybějící část.
+    const unconnected=c.applianceIds.filter(id=>!cov.done.includes(map.get(id)?.connectionPointId));
+    if(cov.remaining.length||unconnected.length)add('missing-route:'+c.id,CircuitEngine.mark(c)+' · '+c.name,c.cable,null,null,0,'Chybějící trasa: '+cov.remaining.length+' bodů, '+unconnected.length+' spotřebičů',false);
+    continue;
+   }
    const controls=c.pointIds.some(id=>map.get(id)?.type.startsWith('switch'));
    const panel=map.get(c.panelId),targets=[...c.pointIds,...c.applianceIds].map(id=>map.get(id)).filter(a=>a?.p&&!(a.type.startsWith('switch'))),o=s.overrides[c.id]||{};
    let horizontal=null;
@@ -20,12 +26,19 @@ const EstimateEngine=(()=>{
    add('circuit:'+c.id,CircuitEngine.mark(c)+' · '+c.name,controls?'Neurčený – světelné zapojení':c.cable,horizontal,vertical,s.ends,controls?'Odhad přívodu; ovládání chybí':'Hrubý odhad vzdáleností značek',!controls);
   }
   const shared=CircuitEngine.sharedSegments(routes);
-  return {rows,shared,unique:meters?shared.unique*meters:null,common:meters?shared.shared*meters:null,unrouted:circuits.filter(c=>!CircuitEngine.coverage(c,items).routes.length||CircuitEngine.coverage(c,items).remaining.length).length};
+  for(const part of shared.parts){
+   const types=new Map();
+   for(const id of part.ids){const cable=map.get(id)?.cable??'Neurčený kabel';types.set(cable,(types.get(cable)||0)+1);}
+   part.cables=[...types].map(([cable,count])=>({cable,count}));
+  }
+  const horizontalCable=meters?routes.reduce((n,r)=>n+distance(r.points)*meters,0):null;
+  const unrouted=circuits.filter(c=>{const cov=CircuitEngine.coverage(c,items);return !cov.routes.length||cov.remaining.length||c.applianceIds.some(id=>!cov.done.includes(map.get(id)?.connectionPointId));}).length;
+  return {rows,shared,horizontalCable,unique:meters?shared.unique*meters:null,common:meters?shared.shared*meters:null,unrouted,staleRoutes:routes.filter(r=>routeStatus(r).length>0).length};
  }
  function panels(items,circuits,b,s){return items.filter(a=>a.type==='panel').map(p=>PanelEngine.evaluate(p,circuits,b));}
  function bill(items,circuits,b,cables,panels,capacity,s){
   const rows=new Map();
-  const add=(key,category,name,unit,qty,note='',complete=true)=>{if(qty===0)return;if(!rows.has(key))rows.set(key,{key,category,name,unit,qty:qty===null?null:0,note,complete:true});const r=rows.get(key);r.complete=r.complete&&complete&&qty!==null;if(!complete&&!r.note.includes('neúpln'))r.note+=' · neúplný rozsah';if(qty!==null&&r.qty!==null)r.qty+=qty;};
+  const add=(key,category,name,unit,qty,note='',complete=true)=>{if(qty===0)return;if(!rows.has(key))rows.set(key,{key,category,name,unit,qty:null,note,complete:true});const r=rows.get(key);r.complete=r.complete&&complete&&qty!==null;if(!complete&&!r.note.includes('neúpln'))r.note+=' · neúplný rozsah';if(qty!==null)r.qty=(r.qty??0)+qty;};
   for(const c of cables.rows){add('cable:'+c.cable,'Materiál',c.cable,'m',c.total,c.source+(c.complete?'':' · neúplná délka / zapojení'),c.complete);}
   const names={socket:'Zásuvkový mechanismus 230 V',socket400:'Zásuvka 400 V',outlet:'Kabelový vývod',junction:'Odbočná krabice',light:'Svítidlo / světelný bod',switch1:'Spínač řazení 1',switch5:'Spínač řazení 5',switch6:'Přepínač řazení 6',switch7:'Přepínač řazení 7',switch66:'Přepínač řazení 6+6',data1:'RJ45 1×',data2:'RJ45 2×',tv:'TV zásuvka'};
   let boxes=0,install=0;
@@ -47,9 +60,9 @@ const EstimateEngine=(()=>{
    add('panel-work','Práce','Montáž a sestavení rozvaděče','ks',1,'Rozsah a cena ručně; návrh k ověření',false);
   }
   add('install','Práce','Instalace bodů z plánu','ks',install,'Mechanismy, vývody, svítidla a odbočné krabice');add('box-work','Práce','Osazení přístrojových krabic','ks',boxes,'Bez instalace mechanismů');
-  const length=cables.rows.some(c=>c.total===null)?null:cables.rows.reduce((n,c)=>n+c.total,0);
+  const knownLengths=cables.rows.filter(c=>c.total!==null);const length=knownLengths.length?knownLengths.reduce((n,c)=>n+c.total,0):cables.rows.length?null:0;
   add('lay','Práce','Pokládka kabelů (včetně zadaných přídavků)','m',length,'Odhad; neúplné délky nejsou konečný rozsah',cables.rows.every(c=>c.complete));
-  add('path','Práce','Příprava tras / drážky','m',cables.unrouted?null:cables.unique,'Geometrické sjednocení zakreslených tras; podklad a způsob uložení ověřit');
+  add('path','Práce','Příprava tras / drážky (odhad)','m',cables.unique===0&&cables.unrouted?null:cables.unique,'Pouze geometrická délka zakreslených tras; skutečné drážky, podklad a způsob uložení neověřeny',false);
   add('revision','Práce','Měření, dokumentace a revize','soubor',1,'Rozsah a cenu doplní elektrikář; práce nejsou provedeny');
   const out=[...rows.values()].map(r=>({...r,price:Object.hasOwn(s.prices,r.key)?s.prices[r.key]:null}));
   return {rows:out,priced:out.filter(r=>r.price!==null&&r.qty!==null).reduce((n,r)=>n+r.price*r.qty,0),missingPrices:out.filter(r=>r.price===null).length,unknownQty:out.filter(r=>r.qty===null).length};
