@@ -1,3 +1,31 @@
+# Ověření 0.3.4 — trvalé místnosti #8
+
+Datum: 30. 11. 2026. Před prací ověřen main / HEAD `219477824bb459473db4febe97cf26cbf3925ea6` (0.3.3), čistý klon. Původní pracovní složka Windows byla prázdná a test zápisu selhal; implementace a ověření proběhly v `C:/Users/naskek/AppData/Local/Temp/elektroplan-issue8`. Před publikací byl vzdálený main znovu porovnán. Soukromá data nebyla použita.
+
+## Rozsah
+
+- Trvalý registr místností nad původním pravoúhlým detektorem; jméno, plocha, obvod, vlastní / výchozí výška a příslušnost prvků používají roomId. Malé změny stěn a pořadí buněk zachovají identitu i nepřesunuté body na stěnách. Kreslení stěn, kót a tras nebylo nahrazeno.
+- Rozdělení / sloučení / odstranění archivuje původní místnost a zachová staré odkazy s konfliktem. Nikdy se automaticky nevybírá dítě nebo sousední prostor. Nové body na společné stěně zůstávají Nezařazeno i při připojeném spotřebiči; vnější stěna s jediným sousedním prostorem je jednoznačná.
+- Plochy a kontrola stěn otevře stávající boční zásuvku Půdorysu. Přehled, jméno a výšky jsou dostupné bez elektrických nástrojů. Konfliktní popisky lze přiřadit zde, elektrické prvky v Zakázka nebo jejich vlastnostech. Běžné přiřazení je v soupisu sbalené; Podle typu / Podle čísla zůstává.
+- Schéma, návrh, připojovací kapacity, osvětlení, soupis a CSV čtou stejná roomId. Schéma / Zakázka označují koncept geometrie; čtyři kroky zůstávají. Žádné kopie objektů, automatické mazání okruhů, ručních fází, vazeb nebo tras.
+- JSON zůstává v15 s volitelným `roomState.version:1`; nový kontrakt je v ADR 001. Import, snapshoty, autosave a IndexedDB používají tentýž registr. Starší aplikace při vlastním exportu nové volitelné údaje ztratí; nový kontrakt vyžaduje pro zachování roomId verzi 0.3.4 nebo novější.
+
+## Ověřeno lokálně
+
+- `npm test`: **82 kontrol**, 39 položek Node runneru (dvě původní souborové položky obsahují dalších 26 a 19 interních kontrol místo jedné). Šest nových testů RoomEngine: pořadí / dělení buněk / nový prostor, malé úpravy a přejmenování, rozdělení, sloučení a odstranění, vnitřní / vnější stěna, připojený spotřebič bez hádání, výslovné nezařazení, přesun, validace, nepřesunutý bod na posunuté stěně.
+- `npm run test:e2e`: **40 prošlo, 1 přeskočen**; skutečný instalovaný **Google Chrome 158.0.8127.88**, channel chrome, Windows, port **51837** (4173 je v prostředí nedostupný). Vynechán pouze opt-in soukromý projekt, který nebyl poskytnut.
+- Šest nových Chrome scénářů: přejmenování / výška / undo / redo; malý posun stěny, jiné pořadí prvků a buněk / nová místnost; plný průchod čtyřmi kroky a opakovaný návrh; hranice dvou pokojů, vnější stěna a nezařazený bod; ruční volba / výslovné Nezařazeno / obnova; rozdělení, přiřazení popisku a jeho výšky, sloučení a odstranění; import a roundtrip v1–v15 / vadné roomId; dva pokoje s dveřmi bez elektro, výchozí výška a nezamknutý koncept; přesun do jiné místnosti, potvrzení ve vlastnostech, zachovaná vazba, okruh a fáze. Každý scénář zahrnuje více úkonů, nejde o šest samostatných tvrzení.
+- Porovnána ID a členství okruhů, ruční fáze, přípojky, nezměněné kabely, ceny, počty jedinečných položek, plochy / obvody a skutečné pořadí řazení. CSV, undo/redo, export/import, F5 a IndexedDB prošly. Dosavadní sada #1 a schema-ui.js zůstala zelená.
+- Snímky panelu místností, běžného soupisu i konfliktů vizuálně zkontrolovány. Nové volby v soupisu prověřeny při 390 / 768 / 1024 / 1440 px; tabulka má vlastní posuv, stránka se neroztahuje. Snímky a stopy zůstávají v ignorovaném test-results.
+
+## Omezení a zbývající práce
+
+Překryv větší než 50 % menšího prostoru a jednoznačnost 1:1 řeší běžné úpravy, nikoli libovolnou zásadní přestavbu. Při nejistotě se uchovají původní údaje a vyžádá se volba; místnost odstraněná a znovu nakreslená se automaticky neprohlásí za tutéž. Ruční přiřazení může vyjadřovat logickou příslušnost i mimo aktuální pozici. Obrazové projekty bez rozpoznané geometrie zůstávají nezařazeným konceptem. Testována byla syntetická geometrie, nikoli konkrétní byt ani jiné prohlížeče / fyzická instalace.
+
+#8 se ponechává otevřený pro praktickou přejímku s doloženými kritérii; úspěšné regresní testy nejsou samy uzavřením issue. Nezávislá topologie bez XY a řízená invalidace #9, úplný fyzický model #10 a navazující integrace #11 zůstávají otevřené. CI a Pages se ověřují po push; odkazy a skutečný stav jsou v issue #8. Následují historické záznamy.
+
+---
+
 # Ověření workflow 0.3.3 — mezikrok #7
 
 Datum: 30. 11. 2026. Ověřený výchozí main: `822302104c2dccd08335d2ce608bd4e6764d541f`.
