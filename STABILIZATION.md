@@ -1,3 +1,26 @@
+# Ověření Spotřebiče 0.3.2 — tři dohodnuté body #1
+
+Datum: 30. 11. 2026. Výchozí main: `71461f158ad8933f12cea89ec4c7ca847d50e0ac`.
+
+- Volitelná vazba je ve vlastnostech viditelná bez rozbalování. Blízký bod se jen nabídne, výběr zůstává prázdný. Kontrolují se 230/400 V, zásuvka/vývod a obsazenost. Rozšířený návrh vyžaduje samostatné potvrzení každé vazby nebo dovoluje pouze okruhy bez vazeb. Kabely se nevytvářejí.
+- Neplatná stará vazba nesloučí vícefázový spotřebič do jednofázové zásuvkové skupiny. Zátěž zůstává a neobsadí rezervu nesprávné zásuvky. Vazby lze rozpojit; odstranění bodu hlásí roztrženou vazbu. Prázdný návrh samostatné potřeby se při připojení odstraní s přenosem fixace, konfliktní fáze změnu blokují.
+- Přívod 1/3 fáze a stávající hlavní jistič jsou viditelné v bilanci. Scénář a nominální zatížení s rezervou se porovnávají zvlášť na stejných fázích. Překročení nominálního zatížení zůstává chybou při snížené současnosti. Kandidát z běžné řady je pouze orientační, nemění přívod a vyžaduje před případným zvýšením ověření sítě/vedení/ochrany a souhlas distributora. Při neúplných či rozporných údajích se neurčuje.
+- Zdroj údajů, předpoklad PF=1, rovnoměrné větve a neznámé údaje jsou odlišeny. Štítkové proudy mají přednost i při nesouladu s příkonem; nesoulad však brání výroku o dostatečnosti a kandidátovi. Scénáře Vaření / Praní / Vytápění mají přímou editaci po spotřebičích, 0–100 %. Původní hodnoty 100 % se nemigrují na jiné skryté koeficienty; shodné scénáře se označí. Instalovaný příkon se nemění.
+
+## Provedené kontroly
+
+- `npm test`: **33 úspěšných položek Node runneru**, z toho dvě původní souborové položky obsahují 26 a 19 samostatných interních scénářů (celkem 76 kontrolních scénářů). Nový `tests/spotrebice.test.cjs` má 11 případů včetně matice 1N/2N/2L/3N/3L × zásuvka/pevné připojení × druhy bodů, rezervy, rozporných údajů, fixací a neměnnosti vstupů.
+- `npm run test:e2e`: **31 prošlo, 1 přeskočen** v instalovaném **Google Chrome 158.0.8127.88** na Windows, Playwright channel `chrome`. Použit lokální port 51817 (výchozí 4173 nebyl dostupný). Žádný simulovaný DOM.
+- Devět nových Chrome scénářů: explicitní nabídka u správné zásuvky, odmítnutí nesprávné 400 V zásuvky pro 1N; jediné započtení a převod fixace; obsazený vývod, rozpojení, odstranění; chybná stará vazba; 1/3fázový přívod a nezakryté nominální přetížení s orientačním 3×32 A; scénáře, JSON v15, autosave, undo/redo a CSV; potvrzení každé vazby rozšířeného návrhu a varianta bez vazeb; pokročilý editor se štítkovými proudy; kontrolní 1N/2N/2L/3N/3L, PF, nerovnoměrné větve a odmítnutí neplatných importů.
+- Dosavadní regresní sada zahrnuje import v1–v14, v15 roundtrip, chybný import bez ztráty projektu, obnovu po F5, konflikt revizí, vadnou zálohu, přesun připojené zásuvky, pravoúhlé rohy, ruční kabel, vrstvy, kótování, návrh okruhů, export i Zakázku. Snímky nových vlastností, přívodu a scénářů byly vizuálně zkontrolovány. Šířky 390, 768, 1024 a 1440 px pokrývají nové i původní scénáře.
+- Vynechaný případ je výhradně opt-in soukromý projekt: při tomto běhu nebyl poskytnut. Neproběhlo ověření konkrétního bytu, fyzické instalace, jiných prohlížečů ani soulad s plnými ČSN. CI a Pages se kontrolují po push, jejich výsledek není předjímán.
+
+## Zbývající širší rozsah #1
+
+Původní issue není uzavřeno pouze na základě těchto tří úprav. Místnosti se stále odvozují z geometrie (stabilní roomId patří do #8); úplná obousměrná navigace spotřebič–bod–okruh–trasa–přístroj štítu a ověření skutečné rozvětvené topologie nejsou hotové (#9/#10/#3). Fázorové proudy, N, ochrany, připojovací podmínky a normové ověření nejsou tvrzeny. Existující editor půdorysu, pravoúhlé trasy, navigace zakázky, JSON v15, undo/redo a IndexedDB zůstávají zachovány.
+
+---
+
 # Ověření ElektroPlan 0.3.0
 
 Datum: 26. 11. 2026. Výchozí main: `5abac056c213f00b5bd2d7e4a9677db20d039373` (0.2.1). Původní ověřená verze je zachována v historii. Otevřené požadavky #1, #3 a #4 zůstávají širším backlogem; toto je minimální svislý scénář zakázky, nikoli jejich plné dokončení.

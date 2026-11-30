@@ -954,7 +954,7 @@ if(tool==='door'||tool==='window'){
 }else if(tool==='name'){
   const name=$('roomName').value.trim();if(!name){message('Zadejte název místnosti.');return}
   recordChange();items.push({id:++seq,type:'name',p,name});
-}else if(tool==='scale'){draftRedo=[];pending.push(p);if(pending.length===2){let d=dist(...pending),k=number('known');if(d>0&&k>0){recordChange();meters=k/1000/d;calibration={points:[...pending],mm:k};message('Měřítko bylo nastaveno.')}else message('Zadejte kladnou vzdálenost a dva různé body.');pending=[]}}else if(tool==='route'){if(!meters){message('Nejprve nastavte měřítko.');return}if(!appendRoutePoint(raw,p,clickedComponent))return}else{const extra={};if(tool==='appliance'){if(!applianceDraft){openApplianceWizard();return}Object.assign(extra,JSON.parse(JSON.stringify(applianceDraft)));/* Značka vyjadřuje potřebu místnosti; fyzická vazba je volitelná ve vlastnostech. */}if(tool==='light'){const rawPower=$('lightPower').value.trim(),power=rawPower===''?null:Number(rawPower);if(power!==null&&(!Number.isFinite(power)||power<=0||power>100000)){message('Zadejte kladný příkon do 100 000 W.');return}extra.watts=power;try{extra.lumens=optionalNumber($('lightLumens'),10000000)}catch(e){message(e.message);return}}if(tool==='socket2')extra.mechanisms=Number($('socketConstruction').value);const count=Number($('placeCount').value);if(tool!=='panel'&&(!Number.isInteger(count)||count<1||count>100)){message('Zadejte počet 1 až 100.');return;}recordChange();for(let i=0;i<(tool==='panel'?1:count);i++)items.push({id:++seq,type:tool,p:{...p},...JSON.parse(JSON.stringify(extra))});if(tool==='appliance'){message('Spotřebič přidán jako potřeba místnosti. Dalším kliknutím přidáte stejný typ.');}if(tool==='light'&&extra.watts===null)message('Svítidlo vloženo bez známého příkonu.')}render();drawPreview()}
+}else if(tool==='scale'){draftRedo=[];pending.push(p);if(pending.length===2){let d=dist(...pending),k=number('known');if(d>0&&k>0){recordChange();meters=k/1000/d;calibration={points:[...pending],mm:k};message('Měřítko bylo nastaveno.')}else message('Zadejte kladnou vzdálenost a dva různé body.');pending=[]}}else if(tool==='route'){if(!meters){message('Nejprve nastavte měřítko.');return}if(!appendRoutePoint(raw,p,clickedComponent))return}else{const extra={};if(tool==='appliance'){if(!applianceDraft){openApplianceWizard();return}Object.assign(extra,JSON.parse(JSON.stringify(applianceDraft)));/* Značka vyjadřuje potřebu místnosti; fyzická vazba je volitelná ve vlastnostech. */}if(tool==='light'){const rawPower=$('lightPower').value.trim(),power=rawPower===''?null:Number(rawPower);if(power!==null&&(!Number.isFinite(power)||power<=0||power>100000)){message('Zadejte kladný příkon do 100 000 W.');return}extra.watts=power;try{extra.lumens=optionalNumber($('lightLumens'),10000000)}catch(e){message(e.message);return}}if(tool==='socket2')extra.mechanisms=Number($('socketConstruction').value);const count=Number($('placeCount').value);if(tool!=='panel'&&(!Number.isInteger(count)||count<1||count>100)){message('Zadejte počet 1 až 100.');return;}recordChange();for(let i=0;i<(tool==='panel'?1:count);i++)items.push({id:++seq,type:tool,p:{...p},...JSON.parse(JSON.stringify(extra))});if(tool==='appliance'){offerApplianceConnection(items.at(-1));}if(tool==='light'&&extra.watts===null)message('Svítidlo vloženo bez známého příkonu.')}render();drawPreview()}
 $('finish').onclick=finishRoute;$('undo').onclick=undoAction;$('redo').onclick=redoAction;$('cancel').onclick=()=>{pending=[];draftRedo=[];render();drawPreview()};$('reserve').oninput=render;$('showGaps').onchange=render;$('restoreHiddenDimensions').onclick=()=>{if(!hiddenDimensions.size)return;recordChange();hiddenDimensions.clear();render()};$('resetDimensions').onclick=()=>{if(!Object.keys(dimensionOffsets).length)return;recordChange();dimensionOffsets=Object.create(null);render()};$('showAreas').onchange=render;$('known').onchange=()=>{if(!manual&&calibration&&number('known')>0&&calibration.mm!==number('known')){recordChange();calibration.mm=number('known');meters=calibration.mm/1000/dist(...calibration.points);render()}};
 const routeKinds={lighting:{label:'Světelná',color:'#334155',dash:''},socket:{label:'Zásuvková',color:'#334155',dash:'8 5'},fixed:{label:'Silový vývod / 400 V',color:'#0f766e',dash:'12 4'},data:{label:'Datová',color:'#0369a1',dash:'1 5'},other:{label:'Ostatní / neurčená',color:'#64748b',dash:'10 4 2 4'}};
 const routeFilter={lighting:'showLighting',socket:'showSockets',fixed:'showOther',data:'showData',other:'showOther'};
@@ -1323,12 +1323,49 @@ $('export').onclick=()=>{if(!img&&!manual){message('Nejprve nahrajte nebo vytvo�
 
 function loadField(host,label,value,options=null,type='text'){
  const l=document.createElement('label');l.textContent=label;const n=document.createElement(options?'select':'input');
+ n.setAttribute('aria-label',label);
  if(options)for(const [v,t] of options){const o=document.createElement('option');o.value=String(v);o.textContent=t;n.append(o)}
  else{n.type=type;if(type==='number')n.step='any'}
  n.value=value??'';l.append(n);host.append(l);return n;
 }
 const connectionTypes=['socket','socket2','socket3','socket400','outlet'];
-function nearestConnection(p,a){return items.filter(x=>connectionTypes.includes(x.type)&&(a.connectionType==='fixed'?x.type==='outlet':x.type!=='outlet')).map(x=>({x,d:dist(x.p,p)})).filter(x=>x.d<=Math.max(snapTolerance(),Math.max(w,h)/60)).sort((a,b)=>a.d-b.d)[0]?.x||null}
+function nearestConnection(p,a){
+ const resolver=estimateResolver(),room=resolver.roomOf(a);
+ return items.filter(x=>connectionTypes.includes(x.type)&&!LoadEngine.connectionIssue(a,x,items)&&(room==null||resolver.roomOf(x)==null||resolver.roomOf(x)===room)).map(x=>({x,d:dist(x.p,p)})).filter(x=>x.d<=Math.max(snapTolerance(),Math.max(w,h)/60)).sort((a,b)=>a.d-b.d||a.x.id-b.x.id)[0]?.x||null;
+}
+function offerApplianceConnection(a){
+ const p=nearestConnection(a.p,a);
+ message(p?'Spotřebič je bez vazby. Poblíž je '+elementMark(p)+' · '+labels[p.type]+'. Připojení je volitelné a vyžaduje váš výběr.':'Spotřebič přidán bez vazby (volitelné pro odhad). Připojení lze zvolit ve vlastnostech.');
+ if(p)editorButton($('status'),'Vybrat připojení',()=>selectObject(a.id));
+}
+function saveApplianceDraft(a,draft){
+ let plan=null;
+ if(draft.connectionPointId!=null&&(draft.connectionPointId!==a.connectionPointId||draft.mode!==a.mode||draft.connectionType!==a.connectionType)){
+  const p=items.find(x=>x.id===draft.connectionPointId),error=LoadEngine.connectionIssue(draft,p,items);
+  if(error){message(error+' Zvolte jiný bod nebo spotřebič odpojte.');return false;}
+  plan=CircuitEngine.linkPlan(draft,p,items,circuits,loadSettings);
+  if(plan.error){message(plan.error);return false;}
+ }
+ recordChange();Object.assign(a,draft);
+ if(plan){circuits=plan.circuits;loadSettings={...loadSettings,assignments:plan.assignments};}
+ render();selectObject(a.id);return true;
+}
+function buildApplianceConnection(host,a){
+ const box=document.createElement('div');box.className='applianceConnection';host.append(box);
+ const hint=document.createElement('p');hint.className='loadMuted';hint.textContent='Připojení je volitelné pro odhad. Vyberte skutečný bod; nevznikne další kabel. Typ bodu neověřuje jeho jištění ani dostupnost N/PE.';box.append(hint);
+ const options=[['','Bez vazby – potřeba místnosti'],...items.filter(x=>connectionTypes.includes(x.type)&&(!LoadEngine.connectionIssue(a,x,items)||x.id===a.connectionPointId)).map(x=>[x.id,elementMark(x)+' · '+labels[x.type]+(LoadEngine.connectionIssue(a,x,items)?' · neplatná vazba':'')])];
+ if(a.connectionPointId!=null&&!items.some(x=>x.id===a.connectionPointId))options.push([a.connectionPointId,'Chybějící bod '+a.connectionPointId]);
+ const point=loadField(box,'Připojovací bod (volitelný)',a.connectionPointId??'',options);
+ editorButton(box,'Uložit připojení',()=>saveApplianceDraft(a,{...a,connectionPointId:point.value===''?null:Number(point.value)}));
+ if(a.connectionPointId!=null){
+  editorButton(box,'Odpojit spotřebič',()=>saveApplianceDraft(a,{...a,connectionPointId:null}));
+  if(items.some(x=>x.id===a.connectionPointId))editorButton(box,'Zobrazit připojovací bod',()=>goLoadObject(a.connectionPointId));
+ }
+ const p=items.find(x=>x.id===a.connectionPointId),issue=a.connectionPointId!=null?(!p?'Připojovací bod byl odstraněn; zátěž zůstává.':LoadEngine.connectionIssue(a,p,items)):null;
+ if(issue){const text=document.createElement('p');text.className='loadAlert';text.textContent=issue;box.append(text);}
+ if(p){const resolver=estimateResolver(),ar=resolver.roomOf(a),pr=resolver.roomOf(p);if(ar!=null&&pr!=null&&ar!==pr){const text=document.createElement('p');text.className='warn';text.textContent='Vazba vede do jiné místnosti. Ověřte skutečný bod.';box.append(text);}}
+ if(a.connectionType==='fixed'&&!LoadEngine.compatible(a,p))editorButton(box,'Vložit kabelový vývod',()=>{setTool('outlet');message('Umístěte vývod. Potom jej výslovně vyberte ve vlastnostech spotřebiče. Samostatný okruh lze navrhnout v Elektroinstalaci.');});
+}
 
 function activeCircuit(){return circuits.find(c=>c.id===Number($('routeCircuit').value))||null}
 function syncCircuitPicker(){
@@ -1429,11 +1466,11 @@ function updateCircuitDesign(){
 }
 $('openCircuits').onclick=()=>{$('circuitProposal').hidden=true;$('circuitStatus').textContent='';$('circuitDialog').showModal();updateCircuitDesign()};
 $('closeCircuits').onclick=()=>$('circuitDialog').close();
-function showCircuitProposal(host){
+function showCircuitProposal(host,withoutLinks=false){
  host.replaceChildren();host.hidden=false;
  const inline=host===$('calcProposal');if(inline)$('calcFeedback').textContent='';
  const segs=segments(items),resolver=connectionRoomResolver(manual?roomAreas(segs):null,segs,items);
- const p=CircuitEngine.propose(items,circuits,seq,resolver.roomOf,resolver.name,loadSettings);
+ const p=CircuitEngine.propose(items,circuits,seq,resolver.roomOf,resolver.name,withoutLinks?{...loadSettings,demandOnly:true}:loadSettings);
  const add=(parent,t)=>{const row=document.createElement('div');row.className='circuitProposalRow';row.textContent=t;parent.append(row)};
  if(!p.added.length&&!p.links.length&&!p.updated){const missing=items.filter(a=>a.type==='appliance'&&!CircuitEngine.compatible(a,items.find(p=>p.id===a.connectionPointId))).length;add(host,missing?missing+' spotřebičů stále nemá platný připojovací bod. Doplňte zásuvku nebo vývod a upravte připojení spotřebiče.':'Všechny dostupné body už mají okruhy. Bilance je přepočtena; existující okruhy lze upravit v jejich správě.');return}
  const next=items.map(a=>{const l=p.links.find(x=>x.applianceId===a.id);return l?{...a,connectionPointId:l.pointId}:a});
@@ -1445,9 +1482,15 @@ function showCircuitProposal(host){
  const summary=document.createElement('div');summary.className='loadMuted';summary.textContent='Po použití: '+p.circuits.length+' okruhů · '+fmt(balance.designW/1000)+' kW · '+balance.phaseA.slice(0,loadSettings.phaseCount).map((a,i)=>'L'+(i+1)+' '+fmt(a)+' A').join(' / ');host.append(summary);
  const details=document.createElement('details'),label=document.createElement('summary');label.textContent='Navržené okruhy a připojení';details.append(label);host.append(details);
  for(const c of p.added){const g=balance.groups.find(x=>x.circuitId===c.id);add(details,CircuitEngine.mark(c)+' · '+c.name+' · '+fmt(g?.designW||0)+' W · '+c.pointIds.length+' bodů'+(!c.pointIds.length?' · chybí připojovací bod':''))}
- for(const l of p.links)add(details,(next.find(a=>a.id===l.applianceId)?.name||l.applianceId)+' → '+elementMark(next.find(a=>a.id===l.pointId)));
+ const approvals=[];
+ if(p.links.length){
+  add(host,'Navržené fyzické vazby nejsou ověřené. Každou zkontrolujte podle skutečného umístění a potvrďte; bez potvrzení se neuloží.');
+  for(const l of p.links){const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';const a=next.find(a=>a.id===l.applianceId),point=next.find(a=>a.id===l.pointId);label.append(check,document.createTextNode(' Potvrdit vazbu '+elementMark(a)+' → '+elementMark(point)+' · '+a.name));host.append(label);approvals.push(check);}
+ }
  const signature=JSON.stringify(projectData()),actions=document.createElement('div');actions.className='proposalActions';host.append(actions);
- editorButton(actions,'Použít návrh',()=>{if(JSON.stringify(projectData())!==signature){const t='Projekt se změnil. Vytvořte nový náhled.';message(t);if(inline)$('calcFeedback').textContent=t;host.hidden=true;return}recordChange();items=next;circuits=p.circuits;loadSettings=nextSettings;seq=p.lastId;host.hidden=true;render();const t='Návrh uložen. Pokračujte ke kabelovým trasám.';message(t);if(inline)$('calcFeedback').textContent=t});
+ const apply=editorButton(actions,'Použít návrh',()=>{if(approvals.some(c=>!c.checked))return;if(JSON.stringify(projectData())!==signature){const t='Projekt se změnil. Vytvořte nový náhled.';message(t);if(inline)$('calcFeedback').textContent=t;host.hidden=true;return}recordChange();items=next;circuits=p.circuits;loadSettings=nextSettings;seq=p.lastId;host.hidden=true;render();const t='Návrh uložen. Pokračujte ke kabelovým trasám.';message(t);if(inline)$('calcFeedback').textContent=t});
+ apply.disabled=approvals.length>0;for(const check of approvals)check.onchange=()=>{apply.disabled=approvals.some(c=>!c.checked);};
+ if(approvals.length)editorButton(actions,'Pouze okruhy bez připojení',()=>showCircuitProposal(host,true));
  editorButton(actions,'Zrušit náhled',()=>{host.hidden=true});
 }
 $('proposeCircuits').onclick=()=>showCircuitProposal($('circuitProposal'));
@@ -1529,8 +1572,10 @@ function buildApplianceEditor(host,a){
    if(!draft){message('Neplatný název nebo příkon.');return}
    const reset=(a.branchW||a.nameplateA||a.limitW||a.phases.length||a.area!=null)&&(draft.powerW!==a.powerW||draft.mode!==a.mode);
    if(reset&&!confirm('Změna může zrušit dříve zadané podrobné elektrické údaje. Pokračovat?'))return;
-   recordChange();Object.assign(a,draft);render();selectObject(a.id);message('Spotřebič byl uložen.');
+   if(saveApplianceDraft(a,draft))message('Spotřebič byl uložen.');
  });
+ buildApplianceConnection(host,a);
+ const provenance=document.createElement('p');provenance.className='loadMuted';provenance.textContent='Zdroj: '+({template:'šablona – předpoklad',estimate:'vlastní odhad',nameplate:'štítek potvrzený uživatelem'})[a.source]+(a.nameplateA?' · použity štítkové proudy':a.pf==null?' · PF = 1 je předpoklad':' · zadaný PF '+a.pf);host.append(provenance);
  const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Připojení a pokročilé údaje';details.append(summary);
  const panel=document.createElement('div');details.append(panel);host.append(details);
  // Pokročilé údaje jsou dostupné, ale standardně skryté.
@@ -1540,7 +1585,8 @@ function buildAdvancedApplianceEditor(host,a){
  const field=(l,v,o=null,t='text')=>loadField(host,l,v,o,t),num=(l,v)=>field(l,v,null,'number');
  const name=field('Název',a.name),power=num('Vstupní příkon (W)',a.powerW),mode=field('Zapojení',a.mode,Object.keys(LoadEngine.modes).map(x=>[x,x+'~']));
  const connection=field('Připojení',a.connectionType,[['socket','Zásuvka'],['fixed','Pevný vývod']]);
- const point=field('Připojovací bod',a.connectionPointId??'', [['','Nepřiřazeno'],...items.filter(x=>connectionTypes.includes(x.type)).map(x=>[x.id,x.id+' · '+labels[x.type]]),...(a.connectionPointId!=null&&!items.some(x=>x.id===a.connectionPointId)?[[a.connectionPointId,'Chybějící bod '+a.connectionPointId]]:[])]);
+ const point=field('Připojovací bod',a.connectionPointId??'', [['','Nepřiřazeno'],...items.filter(x=>connectionTypes.includes(x.type)).map(x=>[x.id,elementMark(x)+' · '+labels[x.type]]),...(a.connectionPointId!=null&&!items.some(x=>x.id===a.connectionPointId)?[[a.connectionPointId,'Chybějící bod '+a.connectionPointId]]:[])]);
+ const filterPoints=()=>{for(const o of point.options){if(!o.value)continue;const p=items.find(x=>x.id===Number(o.value));o.disabled=!!LoadEngine.connectionIssue({...a,mode:mode.value,connectionType:connection.value},p,items);}};mode.onchange=connection.onchange=filterPoints;filterPoints();
  const source=field('Zdroj údajů',a.source,[['template','Šablona – odhad'],['estimate','Vlastní odhad'],['nameplate','Potvrzeno štítkem']]);
  const pf=num('Účiník PF (prázdné = odhad 1)',a.pf),limit=num('Potvrzený limit příkonu (W)',a.limitW),start=num('Rozběhový proud (A)',a.startA);
  const branch=field('Výkony větví W (oddělit ;)',a.branchW?.join(';')),amps=field('Štítkové proudy A (oddělit ;)',a.nameplateA?.join(';'));
@@ -1554,12 +1600,11 @@ function buildAdvancedApplianceEditor(host,a){
  editorButton(host,'Uložit spotřebič',()=>{
    const draft={...a,name:name.value.trim(),powerW:n(power),mode:mode.value,connectionType:connection.value,connectionPointId:n(point),source:source.value,pf:n(pf),limitW:n(limit),startA:n(start),branchW:arr(branch),nameplateA:arr(amps),dedicated:dedicated.value,area:n(area),density:n(density),phases:(arr(lock)||[]).map(x=>x-1),factors:Object.fromEntries(Object.entries(factors).map(([k,v])=>[k,n(v)]))};
    if(!LoadEngine.validAppliance(draft)){message('Neplatné parametry spotřebiče. Zkontrolujte počet fází, hodnoty a oddělovač ;.');return}
-   recordChange();Object.assign(a,draft);render();selectObject(a.id);message('Spotřebič byl uložen.');
+   if(saveApplianceDraft(a,draft))message('Spotřebič byl uložen.');
  });
  if(a.connectionPointId!=null)editorButton(host,'Přejít na připojovací bod',()=>goLoadObject(a.connectionPointId));
  const g=getLoadBalance().groups.find(g=>g.applianceIds.includes(a.id));
  if(g?.routeId)editorButton(host,'Přejít na okruh',()=>goLoadObject(g.routeId));
- if(a.connectionType==='fixed'&&!items.some(x=>x.id===a.connectionPointId&&x.type==='outlet'))editorButton(host,'Vložit kabelový vývod',()=>{setTool('outlet');message('Umístěte vývod, pak jej vyberte ve vlastnostech spotřebiče.')});
  for(const d of g?.diagnostics.filter(d=>d.id===a.id)||[]){const p=document.createElement('p');p.className='loadDiagnostic '+d.level;p.textContent=d.msg;host.append(p)}
 }
 function buildLoadNavigation(host,a){
@@ -1578,11 +1623,11 @@ let loadFields={};
 function initLoadUI(){
  const sel=$('applianceTemplate');for(const category of [...new Set(LoadEngine.templates.map(t=>t[1]))]){const opt=document.createElement('optgroup');opt.label=category;for(const t of LoadEngine.templates.filter(t=>t[1]===category)){const o=document.createElement('option');o.value=t[0];o.textContent=t[2]+(t[3]?' · '+fmt(t[3]/1000)+' kW':'');opt.append(o)}sel.append(opt)}sel.value='custom';initApplianceWizard();
  const host=$('loadConfig'),basic=$('loadBasic');host.className=basic.className='loadConfigGrid';
- const field=(key,l,o=null,t='number')=>loadFields[key]=loadField(['mainA','freeSocketW','demandFactor'].includes(key)?basic:host,l,key==='demandFactor'?(loadSettings[key]??1)*100:loadSettings[key],o,t);
- field('phaseCount','Počet fází',[[1,'1 fáze'],[3,'3 fáze']]);field('ln','Napětí L–N (V)');field('ll','Napětí L–L (V)');field('mainA','Hlavní jistič (A/fázi)');
+ const field=(key,l,o=null,t='number')=>loadFields[key]=loadField(['phaseCount','mainA','freeSocketW','demandFactor','scenario'].includes(key)?basic:host,l,key==='demandFactor'?(loadSettings[key]??1)*100:loadSettings[key],o,t);
+ field('phaseCount','Dostupný přívod',[[1,'1 fáze'],[3,'3 fáze']]);field('ln','Napětí L–N (V)');field('ll','Napětí L–L (V)');field('mainA','Stávající hlavní jistič (A/fázi)');
  field('earthing','Síť',['unknown','TN-C','TN-S','TN-C-S','TT','IT'].map(x=>[x,x==='unknown'?'Neurčeno':x]));
  field('demandFactor','Současnost známých zátěží (%)');loadFields.demandFactor.min=0;loadFields.demandFactor.max=100;field('freeSocketW','Min. odhad zásuvkového okruhu (W)');field('scenario','Scénář',[['all','Vše současně'],['cooking','Vaření'],['laundry','Praní'],['heating','Vytápění']]);
- const l=document.createElement('label'),check=document.createElement('input');check.type='checkbox';l.append(check);const text=document.createElement('span');text.textContent=' Parametry přívodu potvrzeny';l.append(text);host.append(l);loadFields.confirmed=check;
+ const l=document.createElement('label'),check=document.createElement('input');check.type='checkbox';l.append(check);const text=document.createElement('span');text.textContent=' Stávající přívod ověřen uživatelem';l.append(text);basic.append(l);loadFields.confirmed=check;
  $('openLoadBalance').onclick=()=>{syncLoadSettings();$('loadStatus').textContent='';$('loadDialog').showModal();updateLoadReport()};
  $('closeLoadBalance').onclick=()=>$('loadDialog').close();
  $('applyLoadSettings').onclick=()=>{const v={...loadSettings};for(const k of ['phaseCount','ln','ll','mainA','freeSocketW'])v[k]=String(loadFields[k].value).trim()===''?NaN:Number(loadFields[k].value);for(const k of ['earthing','scenario'])v[k]=loadFields[k].value;v.confirmed=loadFields.confirmed.checked;v.demandFactor=String(loadFields.demandFactor.value).trim()===''?NaN:Number(loadFields.demandFactor.value)/100;if(!LoadEngine.validSettings(v)){$('loadStatus').textContent='Neplatné hodnoty. Současnost musí být 0 až 100 %.';return}recordChange();loadSettings=v;$('loadStatus').textContent='';render()};
@@ -1639,6 +1684,34 @@ function updateConnectionReport(result=null,segs=[]){
  add(host,'Počet zdířek není kontrolou limitu zásuvkových vývodů, zatížení, jištění ani požadovaných rezerv.','connectionNote');
 }
 
+function renderSupplyCheck(host,b){
+ const s=LoadEngine.assessSupply(b),add=(t,cls='loadMuted')=>{const p=document.createElement('p');p.className=cls;p.textContent=t;host.append(p);};
+ const box=document.createElement('section');box.className='supplyCheck';box.dataset.status=s.status;host.append(box);host=box;
+ add('Stávající přívod: '+b.settings.phaseCount+'×'+b.settings.mainA+' A · '+(b.settings.confirmed?'ověřen uživatelem':'nepotvrzený předpoklad'),'loadRow');
+ add(({overload:'Zadaný hlavní jistič je překročen v předběžné bilanci.',incomplete:'Neúplné nebo rozporné údaje – dostatečnost přívodu nelze potvrdit.',estimate:'Odhad je pod zadaným limitem; obsahuje předpoklady.',within:'Zadané proudy jsou pod limitem v této předběžné bilanci.'})[s.status],s.status==='overload'?'loadAlert':s.status==='incomplete'?'warn':'loadRow');
+ for(let i=0;i<b.settings.phaseCount;i++)add('L'+(i+1)+': scénář '+fmt(s.scenarioA[i])+' A · nominální zatížení s rezervou '+fmt(s.nominalA[i])+' A / '+b.settings.mainA+' A',Math.max(s.scenarioA[i],s.nominalA[i])>b.settings.mainA+1e-8?'loadAlert':'loadMuted');
+ if(s.incomplete)add('Součty mohou být pouze dílčí. Chybějící / nepřiřazené zátěže nejsou nuly. Kandidát se při neúplných údajích neurčuje.');
+ if(s.candidateA!=null)add('Výpočtový kandidát ze standardní řady: '+b.settings.phaseCount+'×'+s.candidateA+' A – pouze orientační porovnání obálky nominálního a scénářového zatížení na stejných fázích.');
+ add('Nominální zatížení používá dostupné štítkové proudy, jinak příkon a PF; bez zadaného PF předpokládá 1. Scénář nemění instalovaný příkon.');
+ add('Předběžná inženýrská bilance, nikoli normové ověření ochrany. Kandidát nemění stávající přívod. Zvýšení vyžaduje kontrolu sítě, vedení, ochrany a souhlas distributora; samotná bilance instalaci nepovoluje.');
+}
+function renderLoadScenarios(){
+ const host=$('loadScenarios');host.replaceChildren();host.style.overflowX='auto';
+ const add=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;host.append(e);return e;};
+ add('p','Uživatelské scénáře: 0 % = vypnuto, 100 % = plný provoz. Násobí se celkovou současností. Nejde o normové koeficienty ani dimenzování jednotlivé linky.');
+ const appliances=items.filter(a=>a.type==='appliance');
+ if(!appliances.length){add('p','Zatím žádné spotřebiče.');return;}
+ if(appliances.every(a=>Object.values(a.factors).every(x=>x===1)))add('p','Všechny scénáře mají 100 %: Vaření, Praní a Vytápění nyní používají stejné zátěže. Upravte skutečný způsob provozu.');
+ const table=add('table','');table.className='markingTable';const head=table.createTHead().insertRow();for(const t of ['Spotřebič','Vaření (%)','Praní (%)','Vytápění (%)']){const th=document.createElement('th');th.textContent=t;head.append(th);}
+ const body=table.createTBody(),fields=[];
+ for(const a of appliances){const row=body.insertRow();row.insertCell().textContent=elementMark(a)+' · '+a.name;
+  for(const [k,label] of [['cooking','Vaření'],['laundry','Praní'],['heating','Vytápění']]){const i=document.createElement('input');i.type='number';i.min=0;i.max=100;i.step='any';i.value=a.factors[k]*100;i.style.width='75px';i.setAttribute('aria-label',label+' – '+elementMark(a)+' (%)');row.insertCell().append(i);fields.push({a,k,i});}
+ }
+ const status=add('p','');status.setAttribute('role','status');status.className='loadAlert';
+ editorButton(host,'Uložit scénáře',()=>{if(fields.some(({i})=>i.value.trim()===''||!Number.isFinite(Number(i.value))||Number(i.value)<0||Number(i.value)>100)){status.textContent='Scénáře musejí být v rozsahu 0 až 100 %.';return;}
+  recordChange();for(const {a,k,i} of fields)a.factors[k]=Number(i.value)/100;render();
+ });
+}
 function updateLoadReport(){
  const b=getLoadBalance(),d=b.breakdown,summary=$('loadSummary');updateWorkflowOverview(b);summary.replaceChildren();
  const line=(target,t,cls='')=>{const p=document.createElement('div');p.className=cls;p.textContent=t;target.append(p);return p};
@@ -1649,6 +1722,7 @@ function updateLoadReport(){
  editorButton(summary,'Otevřít bilanci',()=>{$('openLoadBalance').click()});
  if(!$('loadDialog').open)return;
  const host=$('loadDetails'),groups=$('loadGroups'),issues=$('loadIssues');host.replaceChildren();groups.replaceChildren();issues.replaceChildren();
+ renderSupplyCheck(host,b);renderLoadScenarios();
  const stats=document.createElement('div');stats.className='loadStats';host.append(stats);
  for(const [label,value,note] of [['Instalovaný příkon',kw(b.installedW),'Známé spotřebiče a svítidla'],['Současná zátěž',kw(d.knownW),'Současnost '+fmt((loadSettings.demandFactor??1)*100)+' %'],['Rezerva zásuvek',kw(d.reserveW),'Navržené okruhy'],['Celkový odhad',kw(b.designW),'Zátěž + rezerva']]){
  const card=document.createElement('div');card.className='loadStat';stats.append(card);line(card,label);const v=document.createElement('strong');v.textContent=value;card.append(v);line(card,note,'loadMuted')}
@@ -1669,7 +1743,7 @@ function updateLoadReport(){
  const row=line(groups,g.name+' · '+kw(g.designW),'loadRow');
  line(row,(g.phases.length?g.phases.map(x=>'L'+(x+1)).join('+'):'bez přiřazení')+' · '+(g.amps?g.phases.map(x=>fmt(g.amps[x])+' A').join(' / '):'? A'),'loadMuted');
  const det=document.createElement('details'),sm=document.createElement('summary');sm.textContent='Spotřebiče a nastavení ('+g.loads.length+')';det.append(sm);row.append(det);
- for(const a of g.loads)line(det,a.name+' · '+(a.designW==null?'? kW':kw(a.designW))+(a.reserve?' (odhad)':''));
+ for(const a of g.loads)line(det,a.name+' · instalováno '+(a.installedW==null?'neznámé':kw(a.installedW))+' · scénář '+(a.designW==null?'neznámé':kw(a.designW))+(a.reserve?' · odhad rezervy':' · '+({template:'šablona – předpoklad',estimate:'vlastní odhad',nameplate:'štítek potvrzený uživatelem'}[a.source]||'odhad osvětlení'))+(a.nameplateA?' · štítkový proud':a.pf==null&&!a.reserve?' · PF = 1 předpoklad':''));
  lockGroup(det,g);const id=g.routeId??g.applianceIds[0]??g.pointIds[0];if(id)editorButton(det,'Přejít na objekt',()=>goLoadObject(id));
  }
  const counts=new Map();for(const d of b.diagnostics){const k=d.level+'|'+d.msg;if(!counts.has(k))counts.set(k,{...d,n:0,ids:new Set()});const c=counts.get(k);c.n++;if(d.id!=null)c.ids.add(d.id)}
@@ -1911,6 +1985,7 @@ function updateWorkflowOverview(b){
   const card=add(grid,'div',title,'overviewMetric');add(card,'strong',value);add(card,'div',detail);
  }
  const phase=add(host,'div','','overviewPhases');add(phase,'h3','Zatížení fází · '+n+'×'+limit+' A'+(loadSettings.confirmed?'':' (nepotvrzeno)'));
+ const supply=LoadEngine.assessSupply(b);add(phase,'p',({overload:'Překročen stávající hlavní jistič v předběžné bilanci (scénář nebo nominální zatížení s rezervou).',incomplete:'Neúplné nebo rozporné údaje – dostatečnost přívodu nelze potvrdit.',estimate:'Odhad je pod zadaným limitem; obsahuje předpoklady.',within:'Zadané proudy jsou pod limitem v této předběžné bilanci.'})[supply.status],supply.status==='overload'?'loadAlert':supply.status==='incomplete'?'warn':'loadMuted');
  for(let i=0;i<n;i++){
   const row=add(phase,'div','','loadPhase'),head=add(row,'div','','loadPhaseHead');add(head,'span','L'+(i+1));add(head,'span',fmt(b.phaseA[i])+' / '+limit+' A',b.phaseA[i]>limit?'loadAlert':'');
   const bar=add(row,'div','','loadBar'),max=Math.max(limit,b.phaseA[i]);
@@ -1918,6 +1993,7 @@ function updateWorkflowOverview(b){
   add(row,'div','Odhad současnosti '+fmt(d.knownA[i])+' A · rezerva '+fmt(d.reserveA[i])+' A','loadMuted');add(row,'div','Nominální maximum známých zátěží: '+fmt(d.fullA[i])+' A',d.fullA[i]>limit?'loadAlert':'loadMuted');
  }
  const notes=add(host,'div','','overviewNotes');
+ renderSupplyCheck(notes,b);
  if(over)add(notes,'p','Odhad překračuje limit přívodu. Prověřte zatížení.','loadAlert');else if(d.fullA.slice(0,n).some(a=>a>limit))add(notes,'p','Nominální maximum překračuje limit přívodu. Snížená současnost přetížení neodstraňuje.','loadAlert');
  if(unassigned)add(notes,'p',unassigned+' bodů ještě nemá okruh.','warn');
  if(d.unassignedFree)add(notes,'p','Rezerva nezařazených zásuvek zatím není započtena.','loadMuted');

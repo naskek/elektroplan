@@ -2,7 +2,7 @@
 
 Jednoduchý nástroj pro předběžné výkazy elektroinstalačního materiálu a rozpočty bytových elektroinstalací.
 
-## Aktuální verze 0.3.0 – předběžná zakázka ve třech krocích
+## Aktuální verze 0.3.2 – předběžná zakázka ve třech krocích
 
 1. **01 Půdorys:** nakreslete místnosti, případně je pojmenujte, přidejte dveře a rozvaděč. Umístěte značky spotřebičů, zásuvek, spínačů a světel do místností. Přesné rozměry a fyzické připojení spotřebičů jsou volitelné. Pole **Počet při kliknutí** vloží více kusů jako jednu operaci; na plánu se překrývající potřeby zobrazí se značkou ×N. Každý kus má vlastní ID ve v15 a lze ho později samostatně přesunout. Dveře používají pracovní šířku 800 mm, kterou můžete změnit.
 2. **02 Elektroinstalace:** **Orientačně spočítat → Použít návrh**. Jeden společný náhled obsahuje okruhy, fáze, známé nominální maximum i odhad současnosti, délky kabelů a prostorový návrh rozvaděče. Automatické přiřazení spotřebiče k nejbližší zásuvce se v tomto postupu neprovádí. Okruhy, kabely, fixace fází a délkové odhady lze upravit přímo v přehledu; pokročilé editory zůstávají v bočním panelu. **Upravit trasy na plánu** otevře původní editor uvnitř stejného kroku.
@@ -14,9 +14,23 @@ Rozvaděč je prostorová varianta s jedním RCBO na okruh (2/4 DIN), hlavním v
 
 Formát projektu zůstává **JSON v15**, s volitelným `estimateSettings` pro předpoklady, ruční délkové opravy a jednotkové ceny. Dokončené prvky se automaticky ukládají do IndexedDB. Návrh, ceny a opravy délek podporují undo/redo; rozpracované body zůstávají pouze v paměti. Projekty v1–v14 se nadále načítají. Starší verze aplikace nové volitelné rozpočtové údaje při opětovném exportu nezachová. Historické poznámky níže popisují dřívější prototyp; aktuální ověření a hranice jsou v [záznamu stabilizace](STABILIZATION.md).
 
+### Dokončení tří dohodnutých bodů Spotřebiče (#1)
+
+Po vložení u kompatibilního volného bodu se zobrazí **Vybrat připojení**. Bod se nevybere ani nespojí automaticky. Ve vlastnostech je samostatná volitelná vazba, označení konkrétního bodu, uložení a odpojení. Zásuvkové 1N patří k zásuvce 230 V, vícefázové zásuvkové připojení k zásuvce 400 V, pevné připojení k vývodu. Jde o kontrolu druhu bodu, nikoli jeho jištění, počtu pólů nebo dostupnosti N/PE. Obsazené a nekompatibilní body se nenabízejí. V rozšířeném návrhu okruhů je nutné každou fyzickou vazbu zvlášť potvrdit; lze také použít pouze okruhy bez připojení.
+
+Vazba nevytváří kabel. Při převodu samostatné potřeby do existujícího okruhu se odstraní pouze prázdný nepotřebný návrh a přenese jeho fixace. Konflikt ručních fází změnu blokuje. Neplatné vazby starých JSON se zachovají s chybou; spotřebič se nepočítá do nesprávné zásuvkové skupiny ani neobsadí její rezervu. Odstranění bodu zachová zátěž a diagnostiku; odstranění spotřebiče zachová bod. Místnost se nadále odvozuje z geometrie, není uložené stabilní roomId.
+
+**Bilance zatížení** zobrazuje dostupný 1/3fázový přívod a **stávající** hlavní jistič. Odděluje scénářové proudy od nominálního zatížení včetně zásuvkové rezervy. Pro nominální zatížení se použijí stejné přidělené fáze a proudy bez koeficientu současnosti; rezerva se znovu dopočte jednou na okruh jako max(0, minimum − příkon známých zátěží při plném provozu). Případný potvrzený limit spotřebiče se zachová, štítkové proudy mají nadále přednost. Překročení zůstává chybou i při sníženém scénáři.
+
+Výpočtový kandidát je nejbližší vyšší hodnota v uvedené běžné řadě 6, 10, 13, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000 A nad maximem scénářových a nominálních proudů. Je jen orientačním porovnáním na aktuálně přidělených fázích, nikoli automatickou volbou ochrany nebo průkazem potřebného zvýšení. Při neúplných či rozporných údajích, neplatných vazbách či fázích se neurčuje. Nezapisuje se do stávajícího přívodu. Zvýšení vyžaduje kontrolu sítě, vedení, ochrany a souhlas distributora; zobrazení např. 3×32 A neopravňuje k instalaci.
+
+**Uživatelské scénáře spotřebičů** umožňují zadat Vaření / Praní / Vytápění v procentech pro každý přístroj. Hodnoty se násobí celkovou současností; 0 % znamená vypnuto. Výchozí a staré hodnoty 100 % zůstávají zachovány a UI upozorní, pokud jsou scénáře shodné. Nejde o skryté normové koeficienty ani dimenzování ochrany jednotlivé linky. Instalovaný příkon se nemění. Zdroj šablona / vlastní odhad / uživatelem potvrzený štítek, PF=1 a rovnoměrné rozdělení jsou výslovně rozlišeny. Neznámé a nepřiřazené zátěže se nevydávají za nulové.
+
+JSON zůstává **v15**, bez nových povinných polí. Scénáře používají dosavadní `factors` a `loadSettings`. Odvozený kontrakt bilance verze 1 doplňuje `breakdown.nominalA` a u zátěží `fullDesignW`, `factor`, `nameplateA`; dosavadní pole zůstávají. `LoadEngine.assessSupply(balance)` vrací status overload / incomplete / estimate / within, proudy a volitelný kandidát. Ani status within není normové ověření. Součet velikostí proudů, bez proudu N a bez fázorového výpočtu, zůstává konzervativní předběžnou metodou. Úplná propojená navigace a ověření skutečné topologie / ochran jsou mimo tyto tři úpravy; původní širší #1 zůstává otevřený.
+
 ### Regresní testy
 
-`npm ci` a `npm test` spustí testy výpočtových jader a rozpočtu. `npm run test:e2e` spustí skutečný instalovaný Chrome; alternativně `npx playwright install chromium` a `PLAYWRIGHT_CHANNEL=chromium`. Testovací server zpřístupňuje jen pět veřejných souborů aplikace na `127.0.0.1:4173`; pro izolovaný běh lze nastavit `ELEKTROPLAN_TEST_PORT`.
+`npm ci` a `npm test` spustí testy výpočtových jader a rozpočtu. `npm run test:e2e` spustí skutečný instalovaný Chrome; alternativně `npx playwright install chromium` a `PLAYWRIGHT_CHANNEL=chromium`. Testovací server zpřístupňuje pouze veřejné soubory aplikace na `127.0.0.1:4173`; pro izolovaný běh lze nastavit `ELEKTROPLAN_TEST_PORT`.
 
 Veřejné projekty mají syntetickou geometrii. Soukromý test se zapne pouze místně přes `ELEKTROPLAN_PRIVATE_PROJECT` s cestou k JSON mimo repo nebo v ignorované `.private/`. Data, screenshots a traces z testů patří do ignorovaných složek. GitHub Actions spouští jádro a veřejné E2E při push; soukromý projekt se do CI neposílá.
 
