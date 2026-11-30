@@ -274,3 +274,7 @@ Horní navigace rozděluje práci do šesti kroků: Půdorys, Elektroinstalace, 
 Výpočet nabízí přehled výkonu a fází a návrh okruhů přímo na stránce, bez nutnosti otevírat dialog. Použití návrhu vyžaduje potvrzení; stávající okruhy a trasy se automaticky nepřepisují. Podrobná bilance, osvětlení a správa okruhů zůstávají dostupné. Krok Kabelové trasy nabízí přímý výběr připraveného okruhu, předběžný návrh trasy pro zásuvky a silové vývody a ruční kreslení. Světelné trasy se nadále kreslí ručně. Výkaz přesouvá dosavadní údaje do samostatné stránky s rozbalovacími sekcemi. Rozvaděč a cenová nabídka jsou dosud neimplementované budoucí moduly; dostupné jsou pouze existující podklady a množství.
 
 Formát JSON 15, automatické ukládání a výpočetní jádra se nemění. Po otevření existujícího projektu se zobrazí krok odpovídající jeho obsahu. Ověřeno 41 výpočetními testy a 20 simulovanými integračními scénáři navigace a editoru; skutečné vykreslení v prohlížeči nebylo ověřeno.
+
+## Tisk zakázky
+
+V kroku **Zakázka** zvolte **Celý projekt** nebo **Jen výkaz** a klikněte na **Tisknout projekt**. Otevře se standardní dialog prohlížeče: lze tisknout na A4 nebo uložit jako PDF. Výstup používá aktuální půdorys, elektrické okruhy, zakreslené kabely a existující ceny; tisk nemění projekt ani JSON. Výkaz i jištění zůstávají orientační a nenahrazují revizi ani schválenou projektovou dokumentaci.
