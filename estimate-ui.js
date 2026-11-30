@@ -1,8 +1,8 @@
 /* Tři kroky zakázky; pokročilé editory používají původní model projektu. */
-function estimateResolver(){const segs=segments(items);return connectionRoomResolver(manual?roomAreas(segs):null,segs,items);}
+function estimateResolver(){const segs=segments(items),result=manual?roomAreas(segs):null;return {...connectionRoomResolver(result,segs,items),rooms:result?.rooms||[]};}
 function estimateModel(list=items,cs=circuits){
  const resolver=estimateResolver(),balance=LoadEngine.aggregate(list,loadSettings,a=>lightValues(a,lightingSettings.eff).w,routeLength,cs),cables=EstimateEngine.cables(list,cs,meters,number('reserve'),estimateSettings),panels=EstimateEngine.panels(list,cs,balance,estimateSettings),capacity=LoadEngine.connectionCapacity(list,resolver.roomOf);
- return {balance,cables,panels,bill:EstimateEngine.bill(list,cs,balance,cables,panels,capacity,estimateSettings)};
+ return {balance,cables,panels,resolver,bill:EstimateEngine.bill(list,cs,balance,cables,panels,capacity,estimateSettings)};
 }
 function eText(host,tag,text,cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;host.append(e);return e;}
 function eTable(host,heads){const wrap=eText(host,'div','','estimateTableWrap'),t=eText(wrap,'table','','estimateTable'),h=eText(t,'thead',''),tr=eText(h,'tr','');for(const x of heads)eText(tr,'th',x);return eText(t,'tbody','');}
@@ -66,10 +66,51 @@ function showEstimateProposal(){
  const actions=eText(host,'div','','proposalActions');editorButton(actions,'Použít návrh',()=>{if(JSON.stringify(projectData())!==signature){eText(host,'p','Projekt se změnil. Spusťte nový výpočet.','warn');return;}recordChange();circuits=p.circuits;seq=Math.max(seq,p.lastId);host.hidden=true;$('estimateInstallation').hidden=false;$('calcOverview').hidden=false;render();$('calcFeedback').textContent='Návrh uložen společně. Níže můžete upravit okruhy a délky nebo přejít na Zakázku.';});editorButton(actions,'Zrušit náhled',()=>{host.hidden=true;$('estimateInstallation').hidden=false;$('calcOverview').hidden=false;});
  estimateCircuits(host,p.circuits,b,false);estimateCables(host,model,false);estimatePanel(host,model);estimateAssumptions(host,false);
 }
+
+let inventorySort='type';
+const inventoryRoomOpen=new Map();
+function inventoryModel(resolver=estimateResolver()){
+ return InventoryEngine.build(items,resolver.rooms,resolver.roomOf,resolver.name,circuits,elementMark,a=>labels[a.type]||a.type,a=>lightValues(a,lightingSettings.eff).w);
+}
+function estimateInventory(host,inventory){
+ host.replaceChildren();
+ const controls=eText(host,'div','','inventoryControls');eText(controls,'h3','Soupis prvků podle místností');
+ const label=eText(controls,'label','Řazení');const select=document.createElement('select');select.setAttribute('aria-label','Řazení soupisu');
+ for(const [value,name] of [['type','Podle typu'],['number','Podle čísla']]){
+  const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);
+ }
+ select.value=inventorySort;select.onchange=()=>{inventorySort=select.value;estimateInventory(host,inventory);};label.append(select);
+ eText(host,'p',inventory.count+' prvků z půdorysu. Klikněte na označení pro výběr prvku v plánu.','inventoryIntro');
+ if(!inventory.groups.length){eText(host,'p','Zatím nejsou v půdorysu zadané elektrické prvky.');return;}
+ const first=inventory.groups.find(g=>g.entries.length);
+ for(const group of inventory.groups){
+  if(!group.entries.length)continue;
+  const key=group.id==null?'?':String(group.id);
+  const details=eDetails(host,group.name+(group.area!=null?' · '+fmt(group.area)+' m²':'')+' · '+group.entries.length+' prvků');
+  details.classList.add('inventoryRoom');details.open=inventoryRoomOpen.has(key)?inventoryRoomOpen.get(key):group===first;
+  details.ontoggle=()=>{if(details.isConnected)inventoryRoomOpen.set(key,details.open);};
+  if(group.id==null)eText(details,'p','Nejednoznačné umístění nebo chybějící místnost; přiřazení ověřte na půdorysu.','warn');
+  const sorted=InventoryEngine.sortEntries(group.entries,inventorySort);
+  const sections=inventorySort==='number'?[['',sorted]]:InventoryEngine.order.map(cat=>[cat,sorted.filter(e=>e.category===cat)]).filter(([,entries])=>entries.length);
+  for(const [category,entries] of sections){
+   if(category)eText(details,'h4',category+' ('+entries.length+')','inventoryCategory');
+   const tbody=eTable(details,['Označení','Prvek','Parametry / okruh']);tbody.parentElement.classList.add('inventoryTable');
+   for(const item of entries){
+    const tr=eText(tbody,'tr','');const cell=eText(tr,'td','');
+    const button=eText(cell,'button',item.mark);button.type='button';button.setAttribute('aria-label','Zobrazit '+item.mark+' v půdorysu');
+    button.onclick=()=>{navigateWorkflow('plan');if(workflowStep!=='plan')return;selectObject(item.id);$('showMarkings').checked=true;render();};
+    eText(tr,'td',item.name);const detail=eText(tr,'td',item.detail||'—');
+    eText(detail,'small',item.circuits.length?'Okruh: '+item.circuits.join(', '):'Okruh neurčen');
+   }
+  }
+ }
+}
+
 function updateEstimateViews(){
  if(!['calc','report'].includes(workflowStep))return;const model=estimateModel();
  if(workflowStep==='calc'){const host=$('estimateInstallation');host.replaceChildren();estimateCircuits(host,circuits,model.balance,true);estimateCables(host,model,true);estimatePanel(host,model);estimateAssumptions(host,true);}
  if(workflowStep==='report'){
+  estimateInventory($('roomInventory'),inventoryModel(model.resolver));
   const host=$('estimateBill');host.replaceChildren();
   if(!circuits.length)eText(host,'p','Nejprve spusťte orientační výpočet v kroku Elektroinstalace. V nynějším výkazu chybí navržené kabely a přístroje.','warn');
   eText(host,'p','Oceněná část: '+fmt(model.bill.priced)+' Kč','tableTotal');
@@ -80,5 +121,5 @@ function updateEstimateViews(){
  }
 }
 function initEstimateUI(){
- $('exportEstimate').onclick=()=>{const model=estimateModel(),q=x=>'"'+String(x??'Neznámé').replaceAll('"','""')+'"',rows=[['ElektroPlan 0.3.0 – orientační výkaz; neúplný rozsah není konečná cena'],['Rezerva kabelu (%)',number('reserve')],['Kategorie','Položka','Jednotka','Množství','Kč/jednotku','Částka Kč','Úplnost množství','Zdroj / omezení'],...model.bill.rows.map(r=>[r.category,r.name,r.unit,r.qty,r.price,r.qty===null||r.price===null?null:r.qty*r.price,r.complete?'Úplné množství z modelu':'Neúplný rozsah',r.note]),['Oceněná část (mezisoučet)',model.bill.priced],['Neznámé ceny',model.bill.missingPrices],['Neznámá množství',model.bill.unknownQty],['Omezení','Hrubé délky nejsou fyzická trasa. Neznámé svislé části, ovládání světel, ochrana, SPD, rámečky a příslušenství vyžadují doplnění.']];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='elektroplan-zakazka.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),0);};
+ $('exportEstimate').onclick=()=>{const model=estimateModel(),inventory=inventoryModel(model.resolver),q=x=>'"'+String(x??'Neznámé').replaceAll('"','""')+'"',rows=[['ElektroPlan 0.3.0 – orientační výkaz; neúplný rozsah není konečná cena'],['Rezerva kabelu (%)',number('reserve')],['Soupis prvků podle místností'],['Místnost','Označení','Prvek','Parametry','Okruh'],...inventory.groups.flatMap(g=>InventoryEngine.sortEntries(g.entries,inventorySort).map(a=>[g.name,a.mark,a.name,a.detail||'',a.circuits.join(', ')])),[],['Kategorie','Položka','Jednotka','Množství','Kč/jednotku','Částka Kč','Úplnost množství','Zdroj / omezení'],...model.bill.rows.map(r=>[r.category,r.name,r.unit,r.qty,r.price,r.qty===null||r.price===null?null:r.qty*r.price,r.complete?'Úplné množství z modelu':'Neúplný rozsah',r.note]),['Oceněná část (mezisoučet)',model.bill.priced],['Neznámé ceny',model.bill.missingPrices],['Neznámá množství',model.bill.unknownQty],['Omezení','Hrubé délky nejsou fyzická trasa. Neznámé svislé části, ovládání světel, ochrana, SPD, rámečky a příslušenství vyžadují doplnění.']];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='elektroplan-zakazka.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),0);};
 }

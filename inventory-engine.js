@@ -2,6 +2,7 @@
 const InventoryEngine=(()=>{
  const kinds={appliance:'Spotřebiče',socket:'Zásuvky a vývody',socket2:'Zásuvky a vývody',socket3:'Zásuvky a vývody',socket400:'Zásuvky a vývody',outlet:'Zásuvky a vývody',data1:'Zásuvky a vývody',data2:'Zásuvky a vývody',tv:'Zásuvky a vývody',switch1:'Vypínače',switch5:'Vypínače',switch6:'Vypínače',switch7:'Vypínače',switch66:'Vypínače',light:'Svítidla',junction:'Ostatní',panel:'Ostatní'};
  const order=['Spotřebiče','Zásuvky a vývody','Vypínače','Svítidla','Ostatní'];
+ const sortEntries=(entries,mode='type')=>[...entries].sort((a,b)=>mode==='number'?a.id-b.id:order.indexOf(a.category)-order.indexOf(b.category)||a.id-b.id);
  function build(items,rooms,roomOf,nameOf,circuits,markOf,labelOf,lightPower){
   const groups=new Map(),byId=new Map(),membership=new Map(),list=Array.isArray(items)?items:[];
   for(const room of rooms||[])groups.set(String(room.id),{id:room.id,name:nameOf(room.id),area:room.area,entries:[]});
@@ -25,8 +26,8 @@ const InventoryEngine=(()=>{
    groups.get(key).entries.push(entry);byId.set(a.id,entry);
   }
   const sorted=[...groups.values()].sort((a,b)=>(a.id==null)-(b.id==null)||a.name.localeCompare(b.name,'cs')||Number(a.id)-Number(b.id));
-  for(const g of sorted)g.entries.sort((a,b)=>order.indexOf(a.category)-order.indexOf(b.category)||a.id-b.id);
+  for(const g of sorted)g.entries=sortEntries(g.entries);
   return {groups:sorted,entries:[...byId.values()],count:byId.size,unassigned:groups.get('?')?.entries.length||0};
  }
- return {build,kinds,order};
+ return {build,kinds,order,sortEntries};
 })();

@@ -16,3 +16,10 @@ test('moving between rooms does not change ID',()=>{
  const a={id:5,type:'socket',room:1},before=run([a]),after=run([{...a,room:2}]);assert.equal(before.entries[0].id,after.entries[0].id);assert.equal(after.groups[1].entries.length,1);
 });
 test('unknown power is not zero',()=>{const v=run([{id:2,type:'appliance',room:1,name:'Unknown',powerW:null,mode:'1N'},{id:3,type:'light',room:1,watts:null}]);assert.equal(v.entries[0].detail,'Příkon neznámý · 1N');assert.equal(v.entries[1].detail,'Příkon neznámý');});
+
+test('sorting can switch between type with numeric ID and global ID order',()=>{
+ const v=run([{id:20,type:'socket',room:1},{id:5,type:'light',room:1,watts:20},{id:10,type:'socket',room:1},{id:2,type:'appliance',room:1,name:'Lednice',powerW:150}]);
+ const g=v.groups[0];assert.deepEqual(Array.from(g.entries.map(e=>e.id)),[2,10,20,5]);
+ assert.deepEqual(Array.from(I.sortEntries(g.entries,'number').map(e=>e.id)),[2,5,10,20]);
+ assert.deepEqual(Array.from(I.sortEntries(g.entries,'type').map(e=>e.id)),[2,10,20,5]);
+});
