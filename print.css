@@ -14,10 +14,12 @@
  #printRoot h2{font-size:14pt;margin:0 0 3mm}
  #printRoot h3{font-size:11pt;margin:3mm 0 2mm}
  #printRoot p{margin:2mm 0}
- #printRoot .printSheet{break-before:page;page-break-before:always;min-width:0}
+ #printRoot .printSectionMeta{font-size:8pt;color:#475569;overflow-wrap:anywhere;break-after:avoid}
+ #printRoot .printSheet{break-before:page;page-break-before:always;min-width:0;padding:0!important;margin:0!important;border:0!important;border-radius:0!important}
+ #printRoot .printTitle{break-after:avoid}
  #printRoot .printSheet:first-of-type{break-before:auto;page-break-before:auto}
  #printRoot .printLandscape{page:printLandscape}
- #printRoot .printCanvas{display:block!important;position:static!important;width:100%!important;height:auto!important;max-width:100%!important;max-height:157mm!important;min-height:0!important;margin:0 auto 3mm!important;overflow:visible!important;background:#fff!important;touch-action:auto}
+ #printRoot .printCanvas{display:block!important;position:static!important;width:100%!important;height:135mm!important;max-width:100%!important;min-height:0!important;margin:0 auto 3mm!important;overflow:hidden!important;background:#fff!important;touch-action:auto;break-inside:avoid}
  #printRoot .printSupply{display:flex;flex-direction:column;border:1px solid #64748b;border-radius:4px;padding:3mm;margin:3mm 0;width:85%;max-width:135mm;break-inside:avoid}
  #printRoot .printSupply strong{font-size:11pt}
  #printRoot .printPanel{border-left:2px solid #64748b;margin:4mm 0 5mm 6mm;padding-left:4mm;break-inside:auto}
@@ -40,6 +42,9 @@
  #printRoot .inventoryControls{display:block!important}
  #printRoot .inventoryControls label{display:none!important}
  #printRoot .inventoryIntro{display:none!important}
+ #printRoot .inventorySelected{background:transparent!important;outline:none!important}
+ #printRoot .inventoryRoom{border:0!important;padding:0!important;margin:3mm 0!important}
+ #printRoot h3,#printRoot h4{break-after:avoid}
  #printRoot .printLink{color:#111827;text-decoration:none;font-weight:600}
  #printRoot .printInput{display:inline-block;min-width:12mm}
  #printRoot .inventoryRoom,#printRoot .printPanel{break-inside:auto}

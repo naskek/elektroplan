@@ -1,3 +1,44 @@
+# Přijetí PR #15 po nezávislé kontrole (1. 12. 2026)
+
+- `git range-diff` potvrzuje stejné změny všech tří commitů PR #14 ve větvi PR #15 (odlišná SHA po převzetí). Samostatný merge #14 není potřeba.
+- Soukromý původní bytový JSON v15 byl dohledán v příloze dřívější konverzace a skutečně načten v Chrome. Import do v16, všechny čtyři kroky, přepočet, zachování původních tras a připojení, undo, autosave a F5 prošly. Zdrojový JSON nebyl změněn; soukromá geometrie ani PDF nejsou součástí repozitáře.
+- Délky všech tří zakreslených tras a všech třinácti nezakreslených odhadů byly přepočteny nezávisle z geometrie. Rezerva se uplatní jednou, neznámé svislé části a původní trasy nejsou označeny jako ověřené. Materiál a pokládka zachovávají dílčí množství.
+- Na stejném projektu byly samostatně ověřeny tři nezávislé 30mA ochrany světelných okruhů v navržené skupinové variantě a dvě skutečné větve 2N včetně pólů 2P+N. Návrh ochrany byl vyhodnocen bez změny uloženého projektu.
+- Při kontrole byly opraveny chybějící kóty dveří a oken, závislost výkonových popisků spotřebičů na skrytých značkách a ořez vzdálené ruční kóty. Nový syntetický browser test před opravou selhal a po opravě prochází. Výkres se měří včetně skutečných SVG textů a kót bez změny editoru. V doplňovaných položkách výkazu jsou české názvy místo interního `fixed`.
+- `npm test`: **92 passed / 0 failed**. Chrome: **64 passed / 0 skipped**, včetně soukromého projektu. Ověřen tisk projektu (12 stran) i samostatného výkazu (6 stran) na reálném JSON, navíc syntetické PDF s vynesenou kótou; všechny stránky vyrenderovány a vizuálně zkontrolovány. Fyzická tiskárna netestována.
+- Softwarová akceptace nepotvrzuje hotový elektroprojekt. Ve vstupu zůstávají neznámé příkony světel, chybějící připojení, nepotvrzený přívod a překročení zadaného limitu. Aplikace tyto stavy zobrazuje včetně tisku. Úplná kontrola ČSN a montážních podmínek nadále otevřena, širší issues se neuzavírají.
+
+---
+
+# ElektroPlan 0.5.2 — stabilizace #10 / #11 / #12 (1. 12. 2026)
+
+Výchozí main: `53974e1bf15126d7365d3c1ce83bc387b9aea761`. Přečteny otevřené issues #1, #3, #4, #7–#12, posledních deset commitů a otevřený PR #14. Tisk již byl v main; prioritou byly úplnost výkazu a jeho praktický tisk. Samostatná větev `fix/stabilize-routes-print` zahrnuje všechny tři commity PR #14, jeho původní větev nebyla změněna. Windows pracovní složka nepřijímá zápis; použitá kopie je `C:/Users/naskek/AppData/Local/Temp/elektroplan-stabilize-20261201`.
+
+## Výsledné změny
+
+- Částečně zakreslený okruh má výslovný řádek chybějící trasy s neznámou délkou. Známá část materiálu a pokládky se zachová i při neznámém dalším množství stejného kabelu a bez závislosti na pořadí položek. Nulová známá část s neznámou svislou délkou nezmizí.
+- Rozlišeny geometrická trasa, společné úseky a součet vodorovných délek kabelů. U souběhu jsou typy a počty kabelů; křížení se neslučuje. Geometrie není potvrzení stavební drážky. Staré trasy zůstávají k ověření.
+- **Tisknout projekt / Jen výkaz**: nezávislé SVG pro celý plán a kabely, všechny umístěné značky a rozměry bez filtrů, zoomu, výběru a rozpracovaných bodů. Bez duplicitních ID. Neumístěné prvky a neznámé měřítko mají upozornění. Na každé části je identifikace podle místností a datum, při absenci údajů Nezadáno.
+- Opraven prázdný úvodní list; výkresy A4 naležato, soupisy na výšku, opakované hlavičky tabulek a nedělené řádky. Tisk neobsahuje přiřazovací editory, tlačítka ani výchozí prázdné disclosure hlavičky. Dlouhé seznamy se stránkují.
+- Tisk obsahuje známý příkon, scénářové / nominální proudy fází, větve 2N, skutečně vybrané přístroje, póly, citlivost a typ chrániče, diagnostiku závad i neověřených údajů. Neznámý jistič není `null A`. Oceněné nevyhovující větve zůstávají vyloučeny stejným PanelEngine jako na obrazovce.
+- Materiál má volitelnou evidenci **Cena z KV Elektro**: konkrétní odkaz, datum, cena za jednotku a režim DPH. Volitelné `estimateSettings.priceSources` ve v16 se uloží s cenou; CSV a tisk zachovají zdroj. Přímá změna ceny ruší staré označení zdroje. Není zavedeno automatické stahování cen, převod balení ani dopočet DPH; všechny nové cenové údaje v testech jsou syntetické.
+- Čeština v UI, stejné čtyři pracovní kroky, JSON v16, ID, vazby, ruční fáze, historie a autosave.
+
+## Lokální ověření
+
+- Výchozí main: `npm test` 83 úspěšných záznamů, Chrome 57 passed / 1 skipped.
+- Výsledek: `npm test` **92 passed / 0 failed**, včetně dvou původních souborových sad s 19 a 29 vnitřními kontrolami (celkem 138 logických kontrol).
+- `npm run test:e2e`: **62 passed / 1 skipped**, skutečný Google Chrome 158.0.8127.88, Windows, channel chrome, port 51865, poslední kompletní běh 55,2 s. Skipped je pouze opt-in soukromý projekt; nebyl poskytnut. První běh odhalil staré očekávání úplně neznámé drážky, nahrazené kontrolou známé části s `+ ?` a `complete:false`.
+- Nové regrese: 5 m společného souběhu / 15 m kabelů, neúplné a zastaralé trasy, neznámé měřítko, známý mezisoučet při opačném pořadí položek, chybějící připojení spotřebiče; zdroj ceny / validace / undo / přepočet / JSON / F5 / CSV / tisk; filtry a zoom při tisku, 16 okruhů, chybná sdílená ochrana osvětlení, neznámý hlavní jistič, 2N 7,2 kW se dvěma větvemi přibližně 15,65 A, neumístěné prvky a obrazový podklad.
+- Dva skutečné PDF z Chrome byly vyrenderovány Popplerem a prohlédnuty po všech stránkách: 16 okruhů **8 stran**, plán s místností / kótami / kabelovou trasou **5 stran**. Po opravách bez prázdné úvodní strany, ustřiženého plánu nebo ovládacích polí. Tiskový dialog v automatických testech je zachycen; nebyla použita fyzická tiskárna.
+- Celý původní scénář od prázdného plánu přes spotřebiče, okruhy, trasu, ceny až po CSV a F5 zůstal zelený; včetně importů v1–v16, IndexedDB konfliktů a šířek 390 / 768 / 1024 / 1440 px. `git diff --check` bez chyb.
+
+## Zbývající rozsah
+
+Žádný úplný licencovaný text ČSN ani odborná revize nebyly doplněny. #3 zůstává předběžným výpočtem; pravidla ochrany osvětlení a vícefázových větví jsou zachována s původními zdroji a diagnostikou. #10/#11 nejsou kompletním fyzickým modelem potvrzených tras, větvení, montážních podmínek a svislých souběhů. #12 stále vyžaduje praktickou akceptaci na konkrétním uživatelově projektu / tiskárně. Issues nejsou automaticky uzavírány. CI a stav GitHubu se ověřují samostatně po push; main ani Pages se touto větví nemění.
+
+---
+
 # Ověření 0.4.0 — logická Schéma #9
 
 Datum: 30. 11. 2026. Výchozí main ověřen přes GitHub i následný `git fetch`: `5df9bf3351dd1f74ba9e4d1bb0f6075b39153852` (0.3.4), bez cizích změn. Původní složka Windows je prázdná a nepřijímá zápis; samostatný čistý klon z předchozí ověřené kopie v `C:/Users/naskek/AppData/Local/Temp/elektroplan-issue9`, origin přepnut na naskek/elektroplan. Soukromé soubory z předchozího projektu nebyly kopírovány ani použity.
