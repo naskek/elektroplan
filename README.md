@@ -2,7 +2,17 @@
 
 Jednoduchý nástroj pro předběžné výkazy elektroinstalačního materiálu a rozpočty bytových elektroinstalací.
 
-## Aktuální verze 0.5.4 – stav připojení a původ fází
+## Aktuální verze 0.5.4 – pracovní scénář zakázky
+
+Zakázka podporuje hledání a filtry, zdrojové objekty s přechodem na plán/okruh/přístroj, ruční položky, opravy množství s důvodem a vyloučení z mezisoučtu. Automatická množství zůstávají dohledatelná. Ceny a zdroje KV Elektro se při přepočtu zachovávají; tisk i CSV obsahují celý výkaz bez ohledu na obrazový filtr. Nákupní množství se automaticky nezaokrouhlují na balení.
+
+Vlastnosti bodu oddělují nové, stávající a demontované vybavení. Stávající a demontované body zůstávají v elektrickém modelu a soupisu, ale nejsou automaticky novým nákupem ani novou montáží. Počty krabic, rámečků a pozic lze zadat; společný rámeček má vlastní uživatelské ID a počítá se jednou. Neznámé nebo rozporné provedení se nepřevádí na přesný počet. Bez zadání krabic je původní odhad jedné na mechanismus výslovně neúplný.
+
+Bilance nabízí volbu společného návrhu fází pro plný provoz bez snížení a všechny tři uživatelské scénáře. Respektuje společné okruhy, vícefázové větve a fixace. U malých úloh hledá všechny kombinace, u větších jde o deterministickou heuristiku, nikoli důkaz globálního optima. Koeficienty ani skutečné připojení sama nepotvrzuje. Nové projekty mají neznámý hlavní jistič.
+
+Konstruktor ukládá volitelný konkrétní výrobek Noark s kódem, odkazem KV Elektro, technickým podkladem a datem. Identifikace výrobku nedoplňuje automaticky jeho elektrické parametry, cenu ani ověření ochrany. Technické podklady: [Noark](https://www.noark.eu/cz/technicka_dokumentace); ceny se zadávají s dokladem z [KV Elektro](https://www.kvelektro.cz/). Plné texty ČSN a odborná verifikace zůstávají nutné pro dokončení normového výběru. Tento inkrement nemění číslo verze ani nevyhlašuje release.
+
+## Stav připojení a původ fází
 
 Rozpis zatížení u každého spotřebiče rozlišuje chybějící či neplatnou vazbu a uživatelem vybraný bod. Uvádí původ příkonu (šablona, odhad nebo uživatelský štítkový údaj) a zda fáze pocházejí z automatického návrhu, ruční fixace okruhu/bodu/spotřebiče, nebo zůstávají neurčené kvůli konfliktu či nedostatku fází. Ruční fixace ani vybraný bod nejsou ověřením skutečné instalace, jištění nebo N/PE.
 
