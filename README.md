@@ -2,7 +2,19 @@
 
 Jednoduchý nástroj pro předběžné výkazy elektroinstalačního materiálu a rozpočty bytových elektroinstalací.
 
-## Aktuální verze 0.5.2 – stabilizace tras, výkazu a tisku (#10–#12)
+## Aktuální verze 0.5.3 – rozpis zátěží a doklady současnosti (#1 / #9)
+
+V **Schéma → Parametry přívodu a bilance** je rozpis příspěvků jednotlivých spotřebičů, svítidel a rezerv do L1/L2/L3. Plný provoz bez snížení, zvolený scénář a rezervní minimum okruhu jsou oddělené. Neznámý proud je `?`, nepřípustné fáze se nepředstírají jako známá nula. Seznam chybějících připojení a příkonů má označení prvků a přímé odkazy do vlastností, i když jde o více stejných upozornění.
+
+Čtyři uživatelské scénáře se porovnávají **na stejném rozdělení fází aktuální bilance**; nejde o čtyři nezávislé optimální instalace. Změna vybraného scénáře může nabídnout jiné automatické fáze, skutečné přiřazení je nutné potvrdit nebo ručně fixovat. Všechny scénáře včetně „Vše současně“ používají celkovou současnost; plný sloupec zůstává bez snížení. Při poklesu známé zátěže může vzrůst doplnění zásuvkového minima. Rezerva se počítá jednou na okruh a není instalovaným příkonem.
+
+Pole **Odůvodnění současnosti (provoz, zdroj, omezení)** ukládá podklad uživatele, nejvýše 1000 znaků. Prázdný podklad je výslovně uveden; samotný text neověřuje koeficient ani dostatečnost přívodu. Žádné automatické normové koeficienty nebo snížení příkonu nejsou přidány. UI rozlišuje překročení ve scénáři od překročení obálky plného provozu. Při překročení stávajícího limitu nenabízí automaticky vyšší hlavní jistič. Plná obálka zůstává varováním, snížený scénář se nevydává za potvrzení vhodnosti ochrany.
+
+Stejný odvozený rozpis je v tisku celého projektu a v exportu bilance (`audit.version:1`, řádky, scénáře, ID nedostatků). JSON projektu zůstává **v16**; `loadSettings.scenarioNote` je volitelné pole. Staré soubory se otevřou beze změny nastavených faktorů a rezervy. Nové pole funguje s autosave a undo/redo; jeho samotná změna nezneplatní přijatou topologii ani kabelové trasy. Starší klient poznámku při exportu nemusí zachovat.
+
+Tento inkrement nepřidává normová pravidla ani konečný výběr ochran. Konstruktor nadále vyžaduje ověření vstupů a plných textů ČSN; připojení a neznámé příkony musí potvrdit uživatel. Dosavadní Noark / ruční cenové podklady KV Elektro zůstávají dostupné.
+
+## Verze 0.5.2 – stabilizace tras, výkazu a tisku (#10–#12)
 
 **Zakázka → Tisknout projekt** tiskne celý projekt nebo jen výkaz. Půdorys i trasy zahrnují všechny umístěné značky a rozměry bez závislosti na zoomu a filtrech pracovní plochy. Neumístěné prvky zůstávají v soupisu s upozorněním. Tisk uvádí fáze, známé proudy, zvolené ochrany i jejich závady; neověřené údaje nejsou potvrzením souladu s ČSN. A4 výkresy jsou naležato, soupisy na výšku. Nativní tiskový dialog umožní tisk na tiskárně nebo uložení PDF.
 

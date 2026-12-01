@@ -1,3 +1,32 @@
+# ElektroPlan 0.5.3 – rozpis zatížení (1. 12. 2026)
+
+Výchozí main: `ba7869930b92238f2d54437fd2b2cf8a9332864b` (merge PR #15). Přečteny aktuální Issues #1, #3, #9 a #11 včetně komentářů. Vybrán malý navazující inkrement pro kontrolu příčin překročení 3×25 A; Issues zůstávají otevřené. Topologie a konstruktor již existují v main, další samostatný návrh editoru se nevytváří.
+
+## Změna
+
+- Čistý `LoadEngine.audit(items, balance)` odvozuje příspěvky po prvcích i scénáře na jediném rozdělení fází aktuální bilance. Žádné přepojení, redukce faktorů či nové normové konstanty.
+- Rozlišeno překročení scénáře a plné obálky; vyšší jistič se při překročení limitu automaticky neprezentuje. Číselný komparátor `assessSupply().candidateA` zůstává zpětně kompatibilní součástí výpočtového kontraktu, nikoli doporučením změny přívodu.
+- Volitelný podklad současnosti, identifikace každého chybějícího příkonu/připojení a přechod do vlastností. Shodná diagnostika již neskrývá jednotlivé ID za jedním počtem.
+- Stejný rozpis v tisku a exportu bilance; JSON projektu v16, autosave, undo/redo, ruční fáze, topologie, ochrany, ceny a kabely zachovány. Poznámka samotná nezastará přijatou topologii.
+
+## Kontroly
+
+- `npm test`: **99 passed / 0 failed** záznamů Node runneru (dva původní souborové záznamy obsahují 19 a 29 dílčích kontrol). Nově šest kontrol rozpisu a jedna kontrola nezávislosti topologie na poznámce.
+- Plný `npm run test:e2e`: **68 passed / 0 skipped / 0 failed**, skutečný Chrome 158 ve Windows. Dva opt-in soukromé scénáře byly zapnuty; CI bez soukromého souboru je přeskočí. Po opravě šířky tabulek a závěrečném upřesnění upozornění zopakovány všechny čtyři nové scénáře a kontrola jističe: **5 passed**.
+- Pokryty nerovnoměrné větve 2N a ruční pořadí fází, shoda součtů po prvcích s bilancí, společné fáze všech scénářů, doplnění rezervy právě jednou, růst rezervy při snížení odběru, chybějící fáze/příkony/připojení, kapacita zásuvek, neznámý/nepotvrzený přívod, obálka versus scénář, validace poznámky a atomické odmítnutí chybného JSON.
+- Ověřen export/import JSON projektu i export bilance s novým rozpisem, autosave/F5, undo/redo, původní migrace v1–v15, CSV a cenové podklady. Syntetické screenshoty 390/768/1024/1440 px, tabulky mají vlastní vodorovný posuv.
+- Skutečný bytový JSON byl obnoven z místního materiálu přijetí PR #15. Zachováno 81 prvků a 16 okruhů; znovu nalezeno 6 spotřebičů bez připojení, 7 svítidel bez příkonu a nepotvrzený přívod. Uložené scénáře jsou všechny na 100 %. Známý příkon a rezerva se ověřily samostatně, zdrojový soubor ani jeho parametry nebyly přepsány. Soukromá geometrie, JSON a PDF jsou pouze v ignorovaných místních výsledcích.
+- PDF celého bytu: 14 stran A4, vykresleno Popplerem a vizuálně zkontrolováno; opakované hlavičky tabulek, rozměry otvorů, fáze, neznámé příkony, chybějící připojení a původní výkaz čitelné. Kontrolní syntetický PDF a úzký dialog také vizuálně ověřeny. Fyzická tiskárna netestována.
+
+## Otevřené hranice a další pořadí
+
+1. Potvrdit skutečný přívod, štítkové příkony světel, připojení a doložené provozní scénáře; bez nich nelze uzavřít dostatečnost 3×25 A. Nebyl dosazen fiktivní koeficient, změněn přívod ani automaticky připojen spotřebič.
+2. #1 / #9: odborně doložené provozní režimy a jejich posouzení na jednom skutečném rozdělení fází; nyní je porovnání vysvětlitelné, společná optimalizace více scénářů není implementována.
+3. #3: pokračovat ověřením úplných normových pravidel, vstupů a podmínek jednotlivých ochran; změna nerozšiřuje dosavadní normové záruky, selektivitu či tepelnou verifikaci. Číselné normové koeficienty nejsou nově tvrzeny.
+4. #11: dosavadní inventář a výkaz zůstávají zdrojem množství; plná obousměrná navigace plán–přístroj a všechny původní akceptační požadavky zůstávají otevřené. Nový rozpis není druhým inventářem.
+
+---
+
 # Přijetí PR #15 po nezávislé kontrole (1. 12. 2026)
 
 - `git range-diff` potvrzuje stejné změny všech tří commitů PR #14 ve větvi PR #15 (odlišná SHA po převzetí). Samostatný merge #14 není potřeba.

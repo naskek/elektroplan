@@ -26,7 +26,7 @@ const num=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
 const optional=(v,min,max)=>v==null||num(v,min,max);
 const choices=(n,count,ordered=false)=>{const out=[];function go(a,start){if(a.length===n){out.push(a);return}for(let i=ordered?0:start;i<count;i++)if(!a.includes(i))go([...a,i],i+1)}go([],0);return out};
 const validPhases=(p,n=3)=>Array.isArray(p)&&p.length<=n&&p.every(x=>Number.isInteger(x)&&x>=0&&x<n)&&new Set(p).size===p.length;
-function validSettings(s){return !!s&&[1,3].includes(s.phaseCount)&&num(s.ln,100,300)&&num(s.ll,100,500)&&(s.mainA===null||num(s.mainA,1,1000))&&['unknown','TN-C','TN-S','TN-C-S','TT','IT'].includes(s.earthing)&&typeof s.confirmed==='boolean'&&(s.socketReserveMode===undefined||['known','reserve'].includes(s.socketReserveMode))&&num(s.freeSocketW,0,100000)&&(s.demandFactor===undefined||num(s.demandFactor,0,1))&&['all','cooking','laundry','heating'].includes(s.scenario)&&s.assignments&&typeof s.assignments==='object'&&!Array.isArray(s.assignments)&&Object.entries(s.assignments).every(([k,v])=>/^[rap]:\d+$/.test(k)&&validPhases(v,3)&&v.length>0)}
+function validSettings(s){if(s?.scenarioNote!==undefined&&(typeof s.scenarioNote!=='string'||s.scenarioNote.length>1000))return false;return !!s&&[1,3].includes(s.phaseCount)&&num(s.ln,100,300)&&num(s.ll,100,500)&&(s.mainA===null||num(s.mainA,1,1000))&&['unknown','TN-C','TN-S','TN-C-S','TT','IT'].includes(s.earthing)&&typeof s.confirmed==='boolean'&&(s.socketReserveMode===undefined||['known','reserve'].includes(s.socketReserveMode))&&num(s.freeSocketW,0,100000)&&(s.demandFactor===undefined||num(s.demandFactor,0,1))&&['all','cooking','laundry','heating'].includes(s.scenario)&&s.assignments&&typeof s.assignments==='object'&&!Array.isArray(s.assignments)&&Object.entries(s.assignments).every(([k,v])=>/^[rap]:\d+$/.test(k)&&validPhases(v,3)&&v.length>0)}
 function validAppliance(a){const n=modes[a.mode];return !!n&&templates.some(t=>t[0]===a.template)&&typeof a.name==='string'&&a.name.trim().length>0&&a.name.length<=80&&['socket','fixed'].includes(a.connectionType)&&['template','estimate','nameplate'].includes(a.source)&&['auto','requested','confirmed'].includes(a.dedicated)&&optional(a.powerW,0.01,1000000)&&optional(a.pf,.01,1)&&optional(a.limitW,.01,1000000)&&optional(a.startA,.01,10000)&&optional(a.area,.01,100000)&&optional(a.density,.01,100000)&&optional(a.connectionPointId,1,Number.MAX_SAFE_INTEGER)&&(a.connectionPointId==null||Number.isSafeInteger(a.connectionPointId))&&(a.branchW==null||(Array.isArray(a.branchW)&&a.branchW.length===n&&a.branchW.every(v=>num(v,0,1000000))&&['1N','2N','3N'].includes(a.mode)))&&(a.nameplateA==null||(Array.isArray(a.nameplateA)&&a.nameplateA.length===n&&a.nameplateA.every(v=>num(v,0,10000))))&&validPhases(a.phases)&&(!a.phases.length||a.phases.length===n)&&a.factors&&['cooking','laundry','heating'].every(k=>num(a.factors[k],0,1))}
 function makeAppliance(key){const t=templates.find(x=>x[0]===key)||templates.at(-1);return {template:t[0],name:t[2],powerW:t[3],mode:t[4],connectionType:t[5],source:'template',pf:null,limitW:null,startA:null,branchW:null,nameplateA:null,phases:[],connectionPointId:null,dedicated:'auto',area:null,density:t[0]==='floor'?150:null,factors:{cooking:1,laundry:1,heating:1}}}
 function calculate(a,s){
@@ -151,7 +151,33 @@ function assessSupply(b){
  const incomplete=limit===null||b.groups.some(g=>g.unknown)||b.breakdown.unallocated>0||b.diagnostics.some(d=>d.level==='missing'||d.level==='error'&&d.group!=null||['branchMismatch','nameplateMismatch'].includes(d.code));
  const assumed=b.diagnostics.some(d=>d.level==='warning');
  const candidateA=!incomplete&&b.groups.some(g=>g.loads.length)?[6,10,13,16,20,25,32,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000].find(x=>x+1e-8>=maxA)??null:null;
- return {status:over?'overload':incomplete?'incomplete':assumed?'estimate':'within',scenarioA,nominalA,maxA,candidateA,incomplete,assumed};
+ return {scenarioOverload:limit!==null&&scenarioA.some(a=>a>limit+1e-8),nominalOverload:limit!==null&&nominalA.some(a=>a>limit+1e-8),status:over?'overload':incomplete?'incomplete':assumed?'estimate':'within',scenarioA,nominalA,maxA,candidateA,incomplete,assumed};
+}
+
+// Rozpis a porovnání scénářů na JEDNOM rozdělení fází aktuální bilance.
+// Neoptimalizuje každý scénář zvlášť, nemění vazby ani nepředepisuje současnost.
+function audit(items,b){
+ const s=b.settings,map=new Map(items.map(a=>[a.id,a])),rows=[];
+ const onPhases=(g,values)=>phases.map((_,i)=>!g.phases.length?null:g.phases.includes(i)?values?.[g.phases.indexOf(i)]??null:0);
+ for(const g of b.groups)for(const a of g.loads)rows.push({id:a.id,groupId:g.id,circuitId:g.circuitId??null,name:a.name,reserve:!!a.reserve,installedW:a.installedW,factor:a.factor??null,phases:g.phases.slice(),fullA:a.reserve?null:onPhases(g,a.fullCurrents),scenarioA:onPhases(g,a.currents)});
+ const scenarios=['all','cooking','laundry','heating'].map(scenario=>{
+  const knownA=[0,0,0],reserveA=[0,0,0];let unknown=false;
+  for(const g of b.groups){
+   let knownW=0;
+   for(const a of g.loads.filter(a=>!a.reserve)){
+    const item=map.get(a.id),factor=(s.demandFactor??1)*(scenario==='all'?1:item?.factors?.[scenario]??1);
+    knownW+=(a.fullDesignW??0)*factor;
+    if(!g.phases.length||!a.fullCurrents)unknown=true;
+    for(const [k,i] of g.phases.entries())knownA[i]+=(a.fullCurrents?.[k]??0)*factor;
+   }
+   if(g.free&&s.socketReserveMode!=='known'&&g.phases.length)reserveA[g.phases[0]]+=Math.max(0,s.freeSocketW-knownW)/s.ln;
+  }
+  const phaseA=knownA.map((v,i)=>v+reserveA[i]);
+  return {scenario,knownA,reserveA,phaseA,incomplete:assessSupply(b).incomplete||unknown,overload:s.mainA!==null&&phaseA.slice(0,s.phaseCount).some(a=>a>s.mainA+1e-8)};
+ });
+ const unlinked=items.filter(a=>a.type==='appliance'&&(!compatible(a,map.get(a.connectionPointId))||connectionIssue(a,map.get(a.connectionPointId),items))).map(a=>({id:a.id,name:a.name,reason:a.connectionPointId==null?'Připojovací bod není zvolen.':!map.has(a.connectionPointId)?'Připojovací bod byl odstraněn.':connectionIssue(a,map.get(a.connectionPointId),items)}));
+ const unknownLights=rows.filter(a=>map.get(a.id)?.type==='light'&&a.installedW==null).map(a=>a.id);
+ return {version:1,rows,scenarios,unlinked,unknownLights,supplyConfirmed:s.confirmed,scenarioNote:s.scenarioNote??''};
 }
 
 // Kapacita připojovacích míst; nehodnotí jištění, umístění ani současnost.
@@ -173,5 +199,5 @@ function connectionCapacity(items,roomOf=()=>null){
  for(const g of groups.values())for(const k of keys){const c=g.kinds[k];c.missing=Math.max(0,c.required-c.available);c.free=Math.max(0,c.available-c.required);for(const prop of Object.keys(total[k]))total[k][prop]+=c[prop]}
  return {rooms:[...groups.values()],total,issues};
 }
-return {templates,modes,defaults,validSettings,validAppliance,makeAppliance,calculate,aggregate,connectionCapacity,compatible,connectionIssue,assessSupply};
+return {templates,modes,defaults,validSettings,validAppliance,makeAppliance,calculate,aggregate,connectionCapacity,compatible,connectionIssue,assessSupply,audit};
 })();
