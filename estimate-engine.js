@@ -48,7 +48,8 @@ const EstimateEngine=(()=>{
    if(['socket','socket400','outlet','data1','data2','tv'].includes(type)||type.startsWith('switch'))boxes+=n;
   }
   add('boxes','Materiál','Přístrojové krabice','ks',boxes,'Odhad 1 krabice na mechanismus; provedení a rámečky ověřit');
-  for(const [kind,t] of Object.entries(capacity.total))if(t.missing){add('missing:'+kind,'Materiál',kind==='fixed'?'Doplnit pevný vývod':kind==='socket400'?'Doplnit zásuvku 400 V':'Doplnit zásuvku 230 V','ks',t.missing,'Odhad chybějící kapacity místností; umístění a okruh ověřit');add('missing-install:'+kind,'Práce','Instalace doplněných bodů '+kind,'ks',t.missing,'Odhad; nezahrnuto ve stávajících bodech');add('missing-box:'+kind,'Materiál','Krabice pro doplněné body '+kind,'ks',t.missing,'Odhad');}
+  const connectionNames={fixed:'pevné vývody',socket400:'zásuvky 400 V',socket230:'zásuvky 230 V'};
+  for(const [kind,t] of Object.entries(capacity.total))if(t.missing){add('missing:'+kind,'Materiál',kind==='fixed'?'Doplnit pevný vývod':kind==='socket400'?'Doplnit zásuvku 400 V':'Doplnit zásuvku 230 V','ks',t.missing,'Odhad chybějící kapacity místností; umístění a okruh ověřit');add('missing-install:'+kind,'Práce','Instalace doplněných bodů – '+connectionNames[kind],'ks',t.missing,'Odhad; nezahrnuto ve stávajících bodech');add('missing-box:'+kind,'Materiál','Krabice pro doplněné body – '+connectionNames[kind],'ks',t.missing,'Odhad');}
   for(const p of panels){
    if(!p.saved){add('panel:missing:'+p.id,'Materiál','Rozvaděč R-'+p.id+' – přístroje zatím nezvoleny','soubor',null,'Otevřete konstruktor rozvaděče; automatický počet RCBO se nepředpokládá',false);continue;}
    for(const d of p.billDevices)add('panel:'+p.id+':'+d.id,'Materiál',PanelEngine.describe(d),'ks',1,'R-'+p.id+' / '+d.id+' · vybraný předběžný přístroj, nutné odborné ověření'+(d.din===null?' · šířka neznámá':' · '+d.din+' DIN'+(d.widthSource==='estimate'?' (odhad)':'')),false);

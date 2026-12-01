@@ -1,3 +1,15 @@
+# Přijetí PR #15 po nezávislé kontrole (1. 12. 2026)
+
+- `git range-diff` potvrzuje stejné změny všech tří commitů PR #14 ve větvi PR #15 (odlišná SHA po převzetí). Samostatný merge #14 není potřeba.
+- Soukromý původní bytový JSON v15 byl dohledán v příloze dřívější konverzace a skutečně načten v Chrome. Import do v16, všechny čtyři kroky, přepočet, zachování původních tras a připojení, undo, autosave a F5 prošly. Zdrojový JSON nebyl změněn; soukromá geometrie ani PDF nejsou součástí repozitáře.
+- Délky všech tří zakreslených tras a všech třinácti nezakreslených odhadů byly přepočteny nezávisle z geometrie. Rezerva se uplatní jednou, neznámé svislé části a původní trasy nejsou označeny jako ověřené. Materiál a pokládka zachovávají dílčí množství.
+- Na stejném projektu byly samostatně ověřeny tři nezávislé 30mA ochrany světelných okruhů v navržené skupinové variantě a dvě skutečné větve 2N včetně pólů 2P+N. Návrh ochrany byl vyhodnocen bez změny uloženého projektu.
+- Při kontrole byly opraveny chybějící kóty dveří a oken, závislost výkonových popisků spotřebičů na skrytých značkách a ořez vzdálené ruční kóty. Nový syntetický browser test před opravou selhal a po opravě prochází. Výkres se měří včetně skutečných SVG textů a kót bez změny editoru. V doplňovaných položkách výkazu jsou české názvy místo interního `fixed`.
+- `npm test`: **92 passed / 0 failed**. Chrome: **64 passed / 0 skipped**, včetně soukromého projektu. Ověřen tisk projektu (12 stran) i samostatného výkazu (6 stran) na reálném JSON, navíc syntetické PDF s vynesenou kótou; všechny stránky vyrenderovány a vizuálně zkontrolovány. Fyzická tiskárna netestována.
+- Softwarová akceptace nepotvrzuje hotový elektroprojekt. Ve vstupu zůstávají neznámé příkony světel, chybějící připojení, nepotvrzený přívod a překročení zadaného limitu. Aplikace tyto stavy zobrazuje včetně tisku. Úplná kontrola ČSN a montážních podmínek nadále otevřena, širší issues se neuzavírají.
+
+---
+
 # ElektroPlan 0.5.2 — stabilizace #10 / #11 / #12 (1. 12. 2026)
 
 Výchozí main: `53974e1bf15126d7365d3c1ce83bc387b9aea761`. Přečteny otevřené issues #1, #3, #4, #7–#12, posledních deset commitů a otevřený PR #14. Tisk již byl v main; prioritou byly úplnost výkazu a jeho praktický tisk. Samostatná větev `fix/stabilize-routes-print` zahrnuje všechny tři commity PR #14, jeho původní větev nebyla změněna. Windows pracovní složka nepřijímá zápis; použitá kopie je `C:/Users/naskek/AppData/Local/Temp/elektroplan-stabilize-20261201`.

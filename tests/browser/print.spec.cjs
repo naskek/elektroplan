@@ -104,3 +104,23 @@ test('print preserves fixed 2N branches and unplaced loads, image print preserve
  const image=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=100;return canvas.toDataURL('image/png');});
  await open(page,{verze:1,podklad:image,rozmery:{sirka:100,vyska:100},meritko:null,kalibrace:null,rezerva:10,prvky:[]});await page.locator('[data-step=report]').click();const imageBefore=await data(page);await page.locator('#printProject').click();await expect(root.locator('image')).toHaveCount(2);await expect(root).toContainText('Měřítko nebylo zadáno');expect(await data(page)).toEqual(imageBefore);
 });
+
+test('print retains opening widths and appliance power with hidden layers and fits distant dimensions',async({page},info)=>{
+ const p=project([{id:9,type:'room',points:[{x:100,y:100},{x:800,y:650}],thickness:150},
+  {id:10,type:'door',wall:9,side:0,pos:200,width:90,hinge:'start',swing:1},
+  {id:11,type:'window',wall:9,side:2,pos:300,width:120,hinge:'start',swing:1},
+  {id:12,type:'dimension',points:[{x:100,y:900},{x:800,y:900}]},
+  appliance(13,'hob',{x:450,y:400})]);
+ await open(page,p);await page.locator('[data-step=report]').click();await interceptPrint(page);
+ await page.evaluate(()=>{for(const id of ['showMarkings','showAreas','allDimensions','doorDimensions','windowDimensions'])$(id).checked=false;render();});
+ const before=await data(page);await page.locator('#printProject').click();
+ const svg=page.locator('#printRoot .printCanvas').first();
+ await expect(svg).toContainText('900 mm');await expect(svg).toContainText('1\u00a0200 mm');await expect(svg).toContainText('7200 W');
+ await page.emulateMedia({media:'print'});
+ for(const canvas of await page.locator('#printRoot .printCanvas').all()){
+  const bounds=await canvas.evaluate(s=>{const b=s.getBBox(),v=s.viewBox.baseVal;return {inside:b.x>=v.x&&b.y>=v.y&&b.x+b.width<=v.x+v.width&&b.y+b.height<=v.y+v.height,b:{x:b.x,y:b.y,width:b.width,height:b.height},v:{x:v.x,y:v.y,width:v.width,height:v.height}};});
+  expect(bounds.inside,JSON.stringify(bounds)).toBe(true);
+ }
+ await page.pdf({path:info.outputPath('opening-dimensions.pdf'),preferCSSPageSize:true,printBackground:true});
+ expect(await data(page)).toEqual(before);
+});

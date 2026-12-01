@@ -26,7 +26,14 @@
    let angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;if(angle>90)angle-=180;if(angle<-90)angle+=180;
    windowPrintSVG('text',{transform:`translate(${(A.x+B.x)/2} ${(A.y+B.y)/2}) rotate(${angle})`,y:-3,fill:'#475569','font-size':r*1.2,'text-anchor':'middle',stroke:'#fff','stroke-width':2,'paint-order':'stroke'},layer).textContent=fmt(Math.round(length*10))+' mm';
   };
-  const segs=segments(items),rooms=projectRooms(segs).rooms;
+  const segs=segments(items),result=projectRooms(segs),rooms=result.rooms;
+  for(const a of items.filter(a=>a.type==='door'||a.type==='window')){
+   const seg=segs.find(seg=>seg.id===a.wall&&seg.side===a.side);if(!seg)continue;
+   const length=dist(seg.a,seg.b),ux=(seg.b.x-seg.a.x)/length,uy=(seg.b.y-seg.a.y)/length;
+   const at=(t,n=0)=>({x:seg.a.x+ux*t-uy*n,y:seg.a.y+uy*t+ux*n});
+   const side=[1,-1].find(n=>result.at?.(at(a.pos,n*.00001)))??1;
+   dimension(at(a.pos-a.width/2),at(a.pos+a.width/2),side*(seg.th/2+r*3.36));
+  }
   const edges=rooms.flatMap(room=>room.edges);
   for(const seg of segs){
    const hor=Math.abs(seg.a.y-seg.b.y)<1e-7,ver=Math.abs(seg.a.x-seg.b.x)<1e-7;
@@ -58,14 +65,18 @@
    windowPrintSVG('polyline',{points:a.points.map(p=>p.x+','+p.y).join(' '),fill:'none',stroke:a.displayColor||style.color,'stroke-width':1.7,'stroke-dasharray':style.dash||'none','data-route-id':a.id},layer);
   }
   for(const a of items.filter(a=>TopologyEngine.logical(a)&&a.p)){
-   drawSymbol(a,layer,r);
+   drawSymbol(a,layer,r,true);
    windowPrintSVG('text',{x:a.p.x+r*1.5,y:a.p.y-r*1.45,fill:'#075985','font-size':r,'font-weight':600,stroke:'#fff','stroke-width':1,'paint-order':'stroke'},layer).textContent=elementMark(a);
   }
   for(const node of svg.querySelectorAll('[fill="transparent"],[stroke="transparent"]'))node.remove();
   // Celý obsah, nikoli výřez aktuálního posunu pracovní plochy.
-  const points=items.filter(a=>!['guide','dimension'].includes(a.type)).flatMap(a=>a.p?[a.p]:a.points||[]);
+  // Změřit i texty, šířku stěn a vynesené kóty, které mohou ležet mimo body plánu.
+  // Kořen tisku je skrytý; samostatný neviditelný host umožní SVG změřit bez změny editoru.
+  const measure=document.createElement('div');measure.style.cssText='position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none;width:1000px;height:1000px';
+  document.body.append(measure);measure.append(svg);
+  const bounds=svg.getBBox();measure.remove();
   let x=0,y=0,width=w,height=h;
-  if(manual&&points.length){const margin=r*7;x=Math.min(...points.map(p=>p.x))-margin;y=Math.min(...points.map(p=>p.y))-margin;width=Math.max(...points.map(p=>p.x))-x+margin;height=Math.max(...points.map(p=>p.y))-y+margin;}
+  if(bounds.width||bounds.height){const margin=r*2;x=Math.min(manual?bounds.x:0,bounds.x)-margin;y=Math.min(manual?bounds.y:0,bounds.y)-margin;width=Math.max(manual?bounds.x+bounds.width:w,bounds.x+bounds.width)-x+margin;height=Math.max(manual?bounds.y+bounds.height:h,bounds.y+bounds.height)-y+margin;}
   svg.setAttribute('viewBox',[x,y,width,height].join(' '));svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   svg.style.aspectRatio=width+'/'+height;
   const prefix=withRoutes?'print-routes-':'print-plan-';
