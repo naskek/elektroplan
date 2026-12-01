@@ -2,7 +2,17 @@
 
 Jednoduchý nástroj pro předběžné výkazy elektroinstalačního materiálu a rozpočty bytových elektroinstalací.
 
-## Aktuální verze 0.5.0 – konstruktor rozvaděče (#3, první ověřený inkrement)
+## Aktuální verze 0.5.2 – stabilizace tras, výkazu a tisku (#10–#12)
+
+**Zakázka → Tisknout projekt** tiskne celý projekt nebo jen výkaz. Půdorys i trasy zahrnují všechny umístěné značky a rozměry bez závislosti na zoomu a filtrech pracovní plochy. Neumístěné prvky zůstávají v soupisu s upozorněním. Tisk uvádí fáze, známé proudy, zvolené ochrany i jejich závady; neověřené údaje nejsou potvrzením souladu s ČSN. A4 výkresy jsou naležato, soupisy na výšku. Nativní tiskový dialog umožní tisk na tiskárně nebo uložení PDF.
+
+U částečné trasy se známé metry zachovají jako **mezisoučet + ?**, chybějící část nezmizí. Tři kabely na společných 5 m tvoří 15 m kabelu a 5 m geometrické trasy; tato délka není automaticky potvrzenou drážkou. Staré trasy k ověření zůstávají výslovně neúplné.
+
+U materiálu lze rozbalit **Cena z KV Elektro** a zadat odkaz na konkrétní výrobek, datum, jednotkovou cenu za 1 m / ks a režim DPH. Zdroj se uchová při přepočtu, v JSON, autosave, undo/redo, CSV a tisku. Cena se nestahuje automaticky a není tvrzena jako aktuální nabídka prodejce. DPH ani balení se nepřepočítávají; pro společný mezisoučet musí mít ceny stejný daňový základ. Přímá změna ceny odstraní původní označení zdroje, aby ruční cena nebyla vydávána za původní nabídku KV Elektro.
+
+JSON zůstává **v16**; `estimateSettings.priceSources` je volitelná mapa podle stálých klíčů položek (`url`, `date`, `vat`, `unit`). Staré projekty ani ručně zadané ceny nejsou doplňovány fiktivním zdrojem. Starší aplikace tato metadata nezná; pro jejich zachování používejte 0.5.2+.
+
+## Konstruktor rozvaděče (od 0.5.0, #3 – první ověřený inkrement)
 
 V **Schéma → Konstruktor rozvaděče** vyberte konkrétní rozvaděč. Otevřít jej lze také dvojím kliknutím na jeho značku nástrojem Výběr. Doplňte vstupní údaje a zvolte **Vytvořit a uložit návrh**. Není třeba znovu zadávat spotřebiče, okruhy ani fáze.
 
@@ -37,11 +47,11 @@ Logické objekty nadále existují pouze jednou v `prvky` a `okruhy`. `TopologyE
 
 Přesun / otočení značek ani přejmenování / rozdělení místnosti nemění elektrické vazby a ruční fáze. Nové body návrh seskupuje podle stálé příslušnosti k místnosti a ID; původní okruhy se znovu nerozdělují. Ani rozšířený návrh již nevybírá zásuvku podle vzdálenosti. Ruční členství lze změnit i u zakresleného okruhu: původní kabel zůstane jako **Trasa k ověření**. Změna výkonu, fáze, připojení, kabelu nebo rozvaděče ovlivní kontrolní záznam dotčené trasy. Přepočet tento stav nemaže. Ve vlastnostech trasy lze potvrdit její kontrolu pouze tehdy, odpovídá-li aktuálnímu schématu a umístění. Geometrická úprava koncového bodu používá původní pravoúhlý editor; elektrický obvod nepřevádí do jiného okruhu.
 
-Stávající hlavní jistič lze v bilanci ponechat prázdný: **neznámý**, nikoli nula nebo potvrzený výchozí přístroj. Ruční fixace na spotřebiči, bodu i okruhu se kontrolují společně; konflikty se zobrazují bez automatického přepsání. Dvoufázová indukce si zachovává své větve i jejich pořadí. Výchozí globální model rezervy volných zásuvek se v #9 nemění; přepínač „Pouze zadané spotřebiče / Včetně rezervy zásuvek“ zůstává samostatným požadavkem #1. Hlavní graf uvádí známý instalovaný příkon a nevydává 1500 W rezervy za příkon konkrétní zásuvky.
+Stávající hlavní jistič lze v bilanci ponechat prázdný: **neznámý**, nikoli nula nebo potvrzený výchozí přístroj. Ruční fixace na spotřebiči, bodu i okruhu se kontrolují společně; konflikty se zobrazují bez automatického přepsání. Dvoufázová indukce si zachovává své větve i jejich pořadí. Od 0.5.0 je dostupný přepínač „Pouze zadané spotřebiče / Včetně rezervy zásuvek“ (#1). Hlavní graf uvádí známý instalovaný příkon a nevydává 1500 W rezervy za příkon konkrétní zásuvky.
 
 Nezakreslené kabely používají hrubé pravoúhlé vzdálenosti značek od rozvaděče, bez vytvoření fyzické cesty. Výchozí přídavek na konce je **1 m na okruh**, montážní rezerva **10 %** jednou. Svislé vedení je zpočátku neznámé, lze zadat společně nebo po okruzích. Vlastní svislé úseky existujících kabelů se nepřepisují a další přídavek se na ně nepoužije. Přesné vodorovné a svislé souběhy zakreslených tras uvádějí délku společného úseku a počet kabelů; pro nezakreslené odhady zůstává společná stavební trasa neznámá. Ovládání světel není automaticky ověřenou topologií ani určeným počtem žil.
 
-Zakázka zatím zachovává starší rozpočtovou prostorovou variantu s jedním jističochráničem (RCBO) na okruh a odhadem místa ve skříni. Není to zvolená konfigurace, doporučení ani důkaz souladu s ČSN. V samotném Schéma tato varianta není vykreslena. Výběr ochran, přepěťová ochrana, hlavní vypínač a skutečné rozměry přístrojů patří do #3 podle ověřených aktuálních ČSN; žádné nové normové pravidlo ani poměr pěti jističů na jeden chránič nebyl přidán.
+Zakázka používá skutečně vybrané předběžné přístroje z konstruktoru #3; bez konfigurace zůstávají přístroje neznámé. Nevyhovující větve se do materiálu nezapočtou. Úplné normové ověření zůstává otevřené; žádné pravidlo pěti jističů na chránič není použito.
 
 Nové ukládání používá **JSON v16**, `topologyState.version:1` a u původních okruhových tras `topologyReview.version:1`. Import v1–v15 zachová původní ID, body, kabely, délky, ruční připojení, fáze, nastavení cen i registr místností; staré trasy výslovně označí k ověření. Neplatná stará vazba spotřebiče zůstane uložená s diagnostikou, neznámý příkon není nula. Vadný formát / duplicitní členství nezmění otevřený projekt. JSON, IndexedDB a snapshoty undo/redo používají stejný kontrakt. Historie rozpracovaných úprav zůstává v paměti jako dříve; F5 obnoví poslední dokončený projekt, ne zásobník historie. Aplikace 0.3.x v16 neotevře; pro práci s novými soubory je nutná 0.4.0+. Podrobný kontrakt a migrační tabulka jsou v [ADR 001](docs/ADR-001-workflow.md), testy a hranice v [záznamu stabilizace](STABILIZATION.md).
 

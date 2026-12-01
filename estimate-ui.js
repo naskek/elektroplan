@@ -8,6 +8,25 @@ function eText(host,tag,text,cls=''){const e=document.createElement(tag);e.textC
 function eTable(host,heads){const wrap=eText(host,'div','','estimateTableWrap'),t=eText(wrap,'table','','estimateTable'),h=eText(t,'thead',''),tr=eText(h,'tr','');for(const x of heads)eText(tr,'th',x);return eText(t,'tbody','');}
 function eDetails(host,title){const d=eText(host,'details','');eText(d,'summary',title);return d;}
 function eNumber(host,label,value,apply,max=1000000){const l=eText(host,'label',host.tagName==='TD'?'':label),i=document.createElement('input');i.type='number';i.min='0';i.max=String(max);i.step='any';i.placeholder='Neznámé';i.value=value??'';i.setAttribute('aria-label',label);l.append(i);i.onchange=()=>{const n=i.value.trim()===''?null:Number(i.value);if(n!==null&&(!Number.isFinite(n)||n<0||n>max)){i.setCustomValidity('Zadejte nezáporné číslo.');i.reportValidity();return}i.setCustomValidity('');apply(n);};return i;}
+function estimatePriceSource(host,row){
+ if(row.category!=='Materiál')return;
+ const details=eDetails(host,'Cena z KV Elektro');details.className='priceSourceEditor';
+ const field=(title,type,value)=>{const label=eText(details,'label',title),input=document.createElement('input');input.type=type;input.value=value||'';input.setAttribute('aria-label',title+' · '+row.name);label.append(input);return input;};
+ const source=row.priceSource;
+ const url=field('Odkaz na výrobek','url',source?.url);url.placeholder='https://www.kvelektro.cz/…';url.maxLength=2000;
+ const date=field('Datum ceny','date',source?.date);
+ const price=field('Cena za 1 '+row.unit+' (Kč)','number',row.price==null?'':String(row.price));price.min='0';price.max='1000000000';price.step='any';
+ const label=eText(details,'label','DPH'),vat=document.createElement('select');vat.setAttribute('aria-label','DPH · '+row.name);label.append(vat);
+ for(const [value,text] of [['unknown','Neurčeno'],['included','S DPH'],['excluded','Bez DPH']]){const option=eText(vat,'option',text);option.value=value;}
+ vat.value=source?.vat||'unknown';
+ eText(details,'p','Zadejte cenu vybraného výrobku za 1 '+row.unit+', ne za balení. Cena se nestahuje automaticky. DPH se nepřepočítává.','loadMuted');
+ const status=eText(details,'p','');status.setAttribute('role','status');
+ editorButton(details,'Uložit cenu KV Elektro',()=>{
+  const value=price.value.trim()===''?null:Number(price.value),next={url:url.value.trim(),date:date.value,vat:vat.value,unit:row.unit};
+  if(!EstimateEngine.validPriceSource(next)||value===null||!Number.isFinite(value)||value<0||value>1e9){status.textContent='Zadejte odkaz https://www.kvelektro.cz/, platné datum a nezápornou jednotkovou cenu.';return;}
+  recordChange();estimateSettings.prices[row.key]=value;estimateSettings.priceSources={...estimateSettings.priceSources,[row.key]:next};render();
+ });
+}
 function estimateAssumptions(host,editable){
  const d=eDetails(host,'Předpoklady a chybějící údaje');
  eText(d,'p','Spotřebiče jsou potřebou místností. Výpočet je nepřipojí k náhodné zásuvce. Stávající ruční vazby, okruhy, fixace fází a trasy zůstávají. Běžné zásuvky se seskupují po místnostech, vybrané silné spotřebiče samostatně.');
@@ -121,12 +140,13 @@ function updateEstimateViews(){
   const host=$('estimateBill');host.replaceChildren();
   if(!circuits.length)eText(host,'p','Nejprve spusťte orientační výpočet v kroku Schéma. V nynějším výkazu chybí navržené kabely a přístroje.','warn');
   eText(host,'p','Oceněná část: '+fmt(model.bill.priced)+' Kč','tableTotal');
+  eText(host,'p','Mezisoučet zadaných jednotkových cen. DPH se nepřepočítává; pro společný daňový základ sjednoťte ceny všech položek.','loadMuted');
   eText(host,'p',model.bill.missingPrices+' pozic bez ceny · '+model.bill.unknownQty+' pozic s neznámým množstvím. Jde o mezisoučet; úplná cena zakázky není určena.','estimateStatus');
   if(model.cables.rows.some(c=>!c.complete)||model.cables.unrouted)eText(host,'p','Neúplný rozsah: metráže obsahují odhady; doplňte svislé délky, světelné zapojení a stavební trasy. Ochrana, příslušenství rozvaděče, rámečky a spotřební materiál vyžadují ověření.','warn');
-  for(const category of ['Materiál','Práce']){eText(host,'h3',category);const body=eTable(host,['Položka','Množství','Kč / jednotku','Částka']);for(const r of model.bill.rows.filter(r=>r.category===category)){const tr=eText(body,'tr',''),name=eText(tr,'td',r.name);eText(name,'small',r.note);eText(tr,'td',(r.qty===null?'Neznámé':fmt(r.qty)+(r.complete?'':' + ?'))+' '+r.unit);const price=eText(tr,'td','');eNumber(price,'Cena '+r.name,r.price,n=>{recordChange();if(n===null)delete estimateSettings.prices[r.key];else estimateSettings.prices[r.key]=n;render();},1e9);eText(tr,'td',r.qty===null||r.price===null?'—':fmt(r.qty*r.price)+' Kč'+(r.complete?'':' + ?'));}}
+  for(const category of ['Materiál','Práce']){eText(host,'h3',category);const body=eTable(host,['Položka','Množství','Kč / jednotku','Částka']);for(const r of model.bill.rows.filter(r=>r.category===category)){const tr=eText(body,'tr',''),name=eText(tr,'td',r.name);eText(name,'small',r.note);eText(tr,'td',(r.qty===null?'Neznámé':fmt(r.qty)+(r.complete?'':' + ?'))+' '+r.unit);const price=eText(tr,'td','');eNumber(price,'Cena '+r.name,r.price,n=>{recordChange();if(n===null)delete estimateSettings.prices[r.key];else estimateSettings.prices[r.key]=n;if(estimateSettings.priceSources)delete estimateSettings.priceSources[r.key];render();},1e9);estimatePriceSource(price,r);eText(tr,'td',r.qty===null||r.price===null?'—':fmt(r.qty*r.price)+' Kč'+(r.complete?'':' + ?'));}}
   estimatePanel(host,model);estimateAssumptions(host,true);
  }
 }
 function initEstimateUI(){
- $('exportEstimate').onclick=()=>{const model=estimateModel(),inventory=inventoryModel(model.resolver),q=x=>'"'+String(x??'Neznámé').replaceAll('"','""')+'"',rows=[['ElektroPlan 0.5.0 – orientační výkaz; neúplný rozsah není konečná cena'],['Rezerva kabelu (%)',number('reserve')],['Soupis prvků podle místností'],['Místnost','Označení','Prvek','Parametry','Okruh'],...inventory.groups.flatMap(g=>InventoryEngine.sortEntries(g.entries,inventorySort).map(a=>[g.name,a.mark,a.name,a.detail||'',a.circuits.join(', ')])),[],['Kategorie','Položka','Jednotka','Množství','Kč/jednotku','Částka Kč','Úplnost množství','Zdroj / omezení'],...model.bill.rows.map(r=>[r.category,r.name,r.unit,r.qty,r.price,r.qty===null||r.price===null?null:r.qty*r.price,r.complete?'Úplné množství z modelu':'Neúplný rozsah',r.note]),['Oceněná část (mezisoučet)',model.bill.priced],['Neznámé ceny',model.bill.missingPrices],['Neznámá množství',model.bill.unknownQty],['Omezení','Hrubé délky nejsou fyzická trasa. Neznámé svislé části, ovládání světel, ochrana, SPD, rámečky a příslušenství vyžadují doplnění.']];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='elektroplan-zakazka.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),0);};
+ $('exportEstimate').onclick=()=>{const model=estimateModel(),inventory=inventoryModel(model.resolver),q=x=>'"'+String(x??'Neznámé').replaceAll('"','""')+'"',rows=[['ElektroPlan 0.5.2 – orientační výkaz; neúplný rozsah není konečná cena'],['Rezerva kabelu (%)',number('reserve')],['Soupis prvků podle místností'],['Místnost','Označení','Prvek','Parametry','Okruh'],...inventory.groups.flatMap(g=>InventoryEngine.sortEntries(g.entries,inventorySort).map(a=>[g.name,a.mark,a.name,a.detail||'',a.circuits.join(', ')])),[],['Kategorie','Položka','Jednotka','Množství','Kč/jednotku','Částka Kč','Úplnost množství','Zdroj / omezení'],...model.bill.rows.map(r=>[r.category,r.name,r.unit,r.qty,r.price,r.qty===null||r.price===null?null:r.qty*r.price,r.complete?'Úplné množství z modelu':'Neúplný rozsah',r.note]),['Oceněná část (mezisoučet)',model.bill.priced],['Neznámé ceny',model.bill.missingPrices],['Neznámá množství',model.bill.unknownQty],['Omezení','Hrubé délky nejsou fyzická trasa. Neznámé svislé části, ovládání světel, ochrana, SPD, rámečky a příslušenství vyžadují doplnění.']];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='elektroplan-zakazka.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),0);};
 }

@@ -2,7 +2,8 @@
 const EstimateEngine=(()=>{
  const defaults=()=>({vertical:null,ends:1,panelReserve:20,overrides:{},prices:{}});
  const num=(v,max=1000000)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max;
- function valid(s){return s&&num(s.ends,100)&&num(s.panelReserve,100)&&(s.vertical===null||num(s.vertical,10000))&&s.overrides&&typeof s.overrides==='object'&&!Array.isArray(s.overrides)&&Object.entries(s.overrides).every(([k,v])=>/^\d+$/.test(k)&&v&&Object.keys(v).every(k=>['horizontal','vertical'].includes(k))&&Object.values(v).every(x=>x===null||num(x)))&&s.prices&&typeof s.prices==='object'&&!Array.isArray(s.prices)&&Object.entries(s.prices).every(([k,v])=>k.length<=240&&num(v,1e9));}
+ const validPriceSource=v=>v&&typeof v==='object'&&typeof v.url==='string'&&v.url.length<=2000&&/^https:\/\/(www\.)?kvelektro\.cz\/[^\s]*$/i.test(v.url)&&typeof v.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.date)&&!Number.isNaN(Date.parse(v.date))&&new Date(v.date).toISOString().slice(0,10)===v.date&&['included','excluded','unknown'].includes(v.vat)&&['m','ks','soubor'].includes(v.unit);
+ function valid(s){return s&&num(s.ends,100)&&num(s.panelReserve,100)&&(s.vertical===null||num(s.vertical,10000))&&s.overrides&&typeof s.overrides==='object'&&!Array.isArray(s.overrides)&&Object.entries(s.overrides).every(([k,v])=>/^\d+$/.test(k)&&v&&Object.keys(v).every(k=>['horizontal','vertical'].includes(k))&&Object.values(v).every(x=>x===null||num(x)))&&s.prices&&typeof s.prices==='object'&&!Array.isArray(s.prices)&&Object.entries(s.prices).every(([k,v])=>k.length<=240&&num(v,1e9))&&(s.priceSources===undefined||s.priceSources&&typeof s.priceSources==='object'&&!Array.isArray(s.priceSources)&&Object.entries(s.priceSources).every(([key,v])=>Object.hasOwn(s.prices,key)&&validPriceSource(v)));}
  const distance=points=>points.slice(1).reduce((n,p,i)=>n+Math.hypot(p.x-points[i].x,p.y-points[i].y),0);
  function cables(items,circuits,meters,reserve,s,routeStatus=()=>[]){
   const map=new Map(items.map(a=>[a.id,a])),routes=items.filter(a=>a.type==='route'),rows=[];
@@ -38,7 +39,7 @@ const EstimateEngine=(()=>{
  function panels(items,circuits,b,s){return items.filter(a=>a.type==='panel').map(p=>PanelEngine.evaluate(p,circuits,b));}
  function bill(items,circuits,b,cables,panels,capacity,s){
   const rows=new Map();
-  const add=(key,category,name,unit,qty,note='',complete=true)=>{if(qty===0)return;if(!rows.has(key))rows.set(key,{key,category,name,unit,qty:null,note,complete:true});const r=rows.get(key);r.complete=r.complete&&complete&&qty!==null;if(!complete&&!r.note.includes('neúpln'))r.note+=' · neúplný rozsah';if(qty!==null)r.qty=(r.qty??0)+qty;};
+  const add=(key,category,name,unit,qty,note='',complete=true)=>{if(qty===0&&complete)return;if(!rows.has(key))rows.set(key,{key,category,name,unit,qty:null,note,complete:true});const r=rows.get(key);r.complete=r.complete&&complete&&qty!==null;if(!complete&&!r.note.includes('neúpln'))r.note+=' · neúplný rozsah';if(qty!==null)r.qty=(r.qty??0)+qty;};
   for(const c of cables.rows){add('cable:'+c.cable,'Materiál',c.cable,'m',c.total,c.source+(c.complete?'':' · neúplná délka / zapojení'),c.complete);}
   const names={socket:'Zásuvkový mechanismus 230 V',socket400:'Zásuvka 400 V',outlet:'Kabelový vývod',junction:'Odbočná krabice',light:'Svítidlo / světelný bod',switch1:'Spínač řazení 1',switch5:'Spínač řazení 5',switch6:'Přepínač řazení 6',switch7:'Přepínač řazení 7',switch66:'Přepínač řazení 6+6',data1:'RJ45 1×',data2:'RJ45 2×',tv:'TV zásuvka'};
   let boxes=0,install=0;
@@ -62,10 +63,14 @@ const EstimateEngine=(()=>{
   add('install','Práce','Instalace bodů z plánu','ks',install,'Mechanismy, vývody, svítidla a odbočné krabice');add('box-work','Práce','Osazení přístrojových krabic','ks',boxes,'Bez instalace mechanismů');
   const knownLengths=cables.rows.filter(c=>c.total!==null);const length=knownLengths.length?knownLengths.reduce((n,c)=>n+c.total,0):cables.rows.length?null:0;
   add('lay','Práce','Pokládka kabelů (včetně zadaných přídavků)','m',length,'Odhad; neúplné délky nejsou konečný rozsah',cables.rows.every(c=>c.complete));
-  add('path','Práce','Příprava tras / drážky (odhad)','m',cables.unique===0&&cables.unrouted?null:cables.unique,'Pouze geometrická délka zakreslených tras; skutečné drážky, podklad a způsob uložení neověřeny',false);
+  if(cables.rows.length)add('path','Práce','Příprava tras / drážky (odhad)','m',cables.unique===0&&cables.unrouted?null:cables.unique,'Pouze geometrická délka zakreslených tras; skutečné drážky, podklad a způsob uložení neověřeny',false);
   add('revision','Práce','Měření, dokumentace a revize','soubor',1,'Rozsah a cenu doplní elektrikář; práce nejsou provedeny');
-  const out=[...rows.values()].map(r=>({...r,price:Object.hasOwn(s.prices,r.key)?s.prices[r.key]:null}));
+  const out=[...rows.values()].map(r=>{
+   const source=s.priceSources?.[r.key],priceSource=source?.unit===r.unit?source:null;
+   const provenance=priceSource?' · Zadaná cena KV Elektro za 1 '+r.unit+'; '+priceSource.date+'; '+({included:'s DPH',excluded:'bez DPH',unknown:'DPH neurčeno'})[priceSource.vat]+'; '+priceSource.url:'';
+   return {...r,note:r.note+provenance,priceSource,price:Object.hasOwn(s.prices,r.key)?s.prices[r.key]:null};
+  });
   return {rows:out,priced:out.filter(r=>r.price!==null&&r.qty!==null).reduce((n,r)=>n+r.price*r.qty,0),missingPrices:out.filter(r=>r.price===null).length,unknownQty:out.filter(r=>r.qty===null).length};
  }
- return {defaults,valid,cables,panels,bill};
+ return {defaults,valid,validPriceSource,cables,panels,bill};
 })();

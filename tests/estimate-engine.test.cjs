@@ -14,6 +14,25 @@ test('mechanisms and boxes use socket construction; appliances are not procured'
 test('unconfigured panels do not invent RCBOs or a cabinet in the bill',()=>{const items=[pt(1,'panel'),pt(2,'socket'),pt(3,'panel'),pt(4,'socket')],m=calc(items,[c(5),{...c(6,'socket',[4]),panelId:3}]);assert.equal(m.panels.length,2);for(const p of m.panels){assert.equal(p.saved,false);assert.equal(p.devices.length,0);}assert.ok(!m.bill.rows.some(r=>r.key.startsWith('rcbo:')));assert.equal(m.bill.rows.find(r=>r.key==='panel:missing:1').qty,null);});
 test('unknown and zero prices differ, only supplied prices create subtotal',()=>{const s=E.defaults(),items=[pt(1,'socket')];let m=calc(items,[],s);assert.equal(m.bill.priced,0);assert.ok(m.bill.missingPrices>0);s.prices['point:socket']=123;s.prices.boxes=0;m=calc(items,[],s);assert.equal(m.bill.priced,123);assert.equal(m.bill.rows.find(r=>r.key==='boxes').price,0);});
 test('overrides are non-destructive and validated, absent means recompute',()=>{const s=E.defaults(),items=[pt(1,'panel'),pt(2,'socket',100)];s.overrides[3]={horizontal:20,vertical:3};near(calc(items,[c(3)],s).cables.rows[0].total,26.4);assert.equal(items[1].p.x,100);assert.equal(E.valid(s),true);s.overrides[3].vertical=-1;assert.equal(E.valid(s),false);assert.equal(E.valid({...E.defaults(),prices:{a:NaN}}),false);});
-test('known partial cable and unknown cable do not produce a false complete sum',()=>{const rs=[{id:1,type:'route',cable:'TEST',vertical:0,points:[{x:0,y:0},{x:100,y:0}]}],cs=[{...c(4),cable:'TEST',panelId:null}],m=calc([...rs,pt(2,'socket')],cs);assert.equal(m.bill.rows.find(r=>r.key==='cable:TEST').qty,1.1);assert.equal(m.bill.rows.find(r=>r.key==='cable:TEST').complete,false);assert.equal(m.bill.rows.find(r=>r.key==='lay').qty,null);});
+test('known partial cable and unknown cable keep a partial laying subtotal',()=>{const rs=[{id:1,type:'route',cable:'TEST',vertical:0,points:[{x:0,y:0},{x:100,y:0}]}],cs=[{...c(4),cable:'TEST',panelId:null}],m=calc([...rs,pt(2,'socket')],cs);assert.equal(m.bill.rows.find(r=>r.key==='cable:TEST').qty,1.1);assert.equal(m.bill.rows.find(r=>r.key==='cable:TEST').complete,false);assert.equal(m.bill.rows.find(r=>r.key==='lay').qty,1.1);assert.equal(m.bill.rows.find(r=>r.key==='lay').complete,false);});
 
 test('ordinary room demands group without a socket, but never join a dedicated linked appliance',()=>{const a=app(2),d={...app(3,'dishwasher'),connectionPointId:4},items=[pt(1,'panel'),a,d,pt(4,'socket'),app(5)],p=C.propose(items,[],5,()=>1,()=> 'Pokoj',{...settings,demandOnly:true});assert.equal(p.circuits.length,2);const dedicated=p.circuits.find(c=>c.pointIds.includes(4));assert.equal(dedicated.applianceIds.length,0);assert.equal(p.circuits.find(c=>c.applianceIds.includes(2)).applianceIds.length,2);});
+
+test('KV Elektro price evidence is optional, unit-specific and never silently adds VAT',()=>{
+ const s=E.defaults();s.prices['point:socket']=123;s.priceSources={'point:socket':{url:'https://www.kvelektro.cz/test-vyrobek',date:'2026-12-01',vat:'excluded',unit:'ks'}};
+ assert.equal(E.valid(s),true);const before=JSON.stringify(s),m=calc([pt(1,'socket')],[],s);
+ assert.equal(m.bill.priced,123);assert.match(m.bill.rows[0].note,/KV Elektro.*2026-12-01.*bez DPH/);assert.equal(JSON.stringify(s),before);
+ s.priceSources['point:socket'].unit='m';assert.equal(calc([pt(1,'socket')],[],s).bill.rows[0].priceSource,null);
+});
+test('malformed or orphan KV Elektro sources cannot enter a saved estimate',()=>{
+ const good={url:'https://kvelektro.cz/test',date:'2026-12-01',vat:'included',unit:'m'};
+ for(const change of [{url:'javascript:alert(1)'},{url:'https://kvelektro.cz.evil.example/test'},{url:'https://kvelektro.cz@evil.example/test'},{date:'2026-02-31'},{vat:'21%'},{unit:'balení'}])assert.equal(E.validPriceSource({...good,...change}),false);
+ assert.equal(E.valid({...E.defaults(),priceSources:{x:good}}),false);
+ assert.equal(E.valid({...E.defaults(),priceSources:[]}),false);
+});
+test('zero known length with unknown vertical stays in material and labour as incomplete',()=>{
+ const s={...E.defaults(),ends:0},m=calc([pt(1,'panel'),pt(2,'socket')],[c(3)],s);
+ const row=m.bill.rows.find(r=>r.key==='cable:CYKY-J 3×2,5');assert.equal(row.qty,0);assert.equal(row.complete,false);
+ assert.equal(m.bill.rows.find(r=>r.key==='lay').complete,false);
+ assert.equal(calc([],[],s).bill.rows.some(r=>r.key==='path'||r.key==='lay'),false);
+});
