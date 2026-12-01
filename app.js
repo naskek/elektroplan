@@ -1756,6 +1756,7 @@ function renderLoadAudit(parent,b,interactive=false){
  const add=(host,tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;host.append(e);return e;};
  const root=add(parent,'section','','loadAudit');root.setAttribute('aria-label','Rozpis zatížení');
  add(root,'h3','Rozpis zatížení a chybějící údaje');
+ add(root,'p','Automaticky navržené fáze nejsou potvrzením skutečného zapojení. Ruční zadání pouze zachovává uživatelskou fixaci. Vybraný bod sám neověřuje jištění ani N/PE.');
  add(root,'p','Přívod: '+s.phaseCount+'×'+(s.mainA??'?')+' A · '+(audit.supplyConfirmed?'ověřen uživatelem':'nepotvrzeno')+'.');
  const problem=(title,list)=>{add(root,'p',title+' ('+list.length+'): '+(list.length?'':'žádné.'));for(const x of list){const a=items.find(a=>a.id===x.id),label=elementMark(a)+' · '+(x.name||labels[a.type])+(x.reason?' — '+x.reason:'');if(interactive)editorButton(root,label,()=>goLoadObject(x.id));else add(root,'p',label);}};
  problem('Spotřebiče bez platného připojení',audit.unlinked);
@@ -1767,6 +1768,10 @@ function renderLoadAudit(parent,b,interactive=false){
  let host=root;if(interactive){host=add(root,'details');add(host,'summary','Příspěvky jednotlivých prvků do fází');}
  const body=table(host,['Prvek / okruh','Současnost','Plný provoz bez rezervy','Zvolený scénář']);
  for(const row of audit.rows){const tr=add(body,'tr');tr.dataset.loadId=row.id??row.groupId;const a=items.find(a=>a.id===row.id),label=(a?elementMark(a)+' · ':'')+row.name+' / '+(b.groups.find(g=>g.id===row.groupId)?.name||row.groupId),cell=add(tr,'td');if(interactive&&a)editorButton(cell,label,()=>goLoadObject(row.id));else cell.textContent=label;
+  const origin=({automatic:'Automatický návrh fází',manual:'Ruční zadání fází',unresolved:'Fáze neurčeny – konflikt nebo nedostatek fází'})[row.phaseOrigin];
+  let evidence=origin;
+  if(row.connectionState){const point=items.find(a=>a.id===row.connectionPointId);evidence=({missing:'Připojovací bod není zvolen',invalid:'Neplatná vazba na bod '+row.connectionPointId,selected:'Zvolený bod '+elementMark(point)})[row.connectionState]+' · '+origin+' · Příkon: '+({template:'šablona',estimate:'odhad',nameplate:'štítek (zadání uživatele)'})[row.powerSource];}
+  add(cell,'p',evidence,'loadMuted');
   add(tr,'td',row.reserve?'minimum okruhu':row.factor==null?'?':fmt(row.factor*100)+' %');add(tr,'td',row.reserve?'samostatně ve scénáři':amps(row.fullA));add(tr,'td',amps(row.scenarioA));
  }
  add(root,'p','Srovnání scénářů používá stejné fáze jako zvolený scénář. Změna scénáře může nabídnout jiné rozdělení; skutečné fáze je nutné potvrdit nebo ručně fixovat.');

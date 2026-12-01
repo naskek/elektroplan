@@ -47,3 +47,24 @@ test('supply flags distinguish a reduced scenario from the unsuppressed full env
  const complete=[{id:1,type:'panel'},{id:2,type:'outlet'},appliance(3,{powerW:6900,phases:[0],connectionType:'fixed',connectionPointId:2}),{id:4,type:'route',circuit:true,kind:'fixed',points:[{componentId:1},{componentId:2}]}];
  const full=L.aggregate(complete,settings);assert.equal(L.assessSupply(full).incomplete,false);assert.equal(full.incomplete,true);assert.equal(L.audit(complete,full).scenarios[0].incomplete,false);
 });
+
+test('phase provenance follows circuit, point and appliance locks without treating them as verification',()=>{
+ const items=[{id:1,type:'outlet'},appliance(2,{connectionType:'fixed',connectionPointId:1})],circuits=[{id:10,kind:'fixed',panelId:null,pointIds:[1],applianceIds:[],name:'Test',cable:'Neurčený'}];
+ for(const key of ['r:10','p:1','a:2']){
+  const s={...settings,assignments:{[key]:[2]}},b=L.aggregate(items,s,()=>null,()=>null,circuits),r=L.audit(items,b).rows[0];
+  assert.equal(r.phaseOrigin,'manual');assert.equal(r.connectionState,'selected');assert.equal(r.connectionPointId,1);assert.deepEqual(plain(r.phases),[2]);
+ }
+ const fixed=items.map(x=>x.id===2?{...x,phases:[1]}:x),r=L.audit(fixed,L.aggregate(fixed,settings,()=>null,()=>null,circuits)).rows[0];assert.equal(r.phaseOrigin,'manual');assert.deepEqual(plain(r.phases),[1]);
+});
+
+test('automatic and unresolved phase provenance preserve missing connections, unknown power and original topology',()=>{
+ const items=[appliance(2,{source:'template'}),{id:3,type:'light'}],s={...settings,confirmed:false,assignments:{'a:99':[2]}},snapshot=JSON.stringify({items,s});
+ const b=L.aggregate(items,s),r=L.audit(items,b).rows.find(r=>r.id===2);assert.equal(r.phaseOrigin,'automatic');assert.equal(r.connectionState,'missing');assert.equal(r.powerSource,'template');assert.equal(r.connectionPointId,null);
+ assert.equal(L.audit(items,b).rows.find(r=>r.id===3).installedW,null);assert.equal(JSON.stringify({items,s}),snapshot);
+ const conflict={...s,assignments:{'a:2':[0]}},fixed=[{...items[0],phases:[2]}],row=L.audit(fixed,L.aggregate(fixed,conflict)).rows[0];assert.equal(row.phaseOrigin,'unresolved');assert.deepEqual(plain(row.scenarioA),[null,null,null]);
+});
+
+test('connection evidence diagnoses removed, incompatible and overbooked points without dropping loads',()=>{
+ const items=[{id:1,type:'socket'},appliance(2,{connectionPointId:999}),appliance(3,{mode:'2N',connectionPointId:1}),appliance(4,{connectionPointId:1}),appliance(5,{connectionPointId:1})],b=L.aggregate(items,settings),a=L.audit(items,b);
+ assert.equal(b.installedW,9200);for(const row of a.rows)assert.equal(row.connectionState,'invalid');assert.deepEqual(plain(a.unlinked.map(r=>r.id)),[2,3,4,5]);
+});

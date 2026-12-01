@@ -159,7 +159,15 @@ function assessSupply(b){
 function audit(items,b){
  const s=b.settings,map=new Map(items.map(a=>[a.id,a])),rows=[];
  const onPhases=(g,values)=>phases.map((_,i)=>!g.phases.length?null:g.phases.includes(i)?values?.[g.phases.indexOf(i)]??null:0);
- for(const g of b.groups)for(const a of g.loads)rows.push({id:a.id,groupId:g.id,circuitId:g.circuitId??null,name:a.name,reserve:!!a.reserve,installedW:a.installedW,factor:a.factor??null,phases:g.phases.slice(),fullA:a.reserve?null:onPhases(g,a.fullCurrents),scenarioA:onPhases(g,a.currents)});
+ for(const g of b.groups){
+  const manual=[s.assignments[g.id],...g.pointIds.map(id=>s.assignments['p:'+id]),...g.applianceIds.map(id=>s.assignments['a:'+id]),...g.loads.map(a=>a.locked)].some(p=>p?.length);
+  const phaseOrigin=!g.phases.length?'unresolved':manual?'manual':'automatic';
+  for(const a of g.loads){
+   const item=map.get(a.id),point=map.get(item?.connectionPointId),appliance=item?.type==='appliance';
+   const connectionState=appliance?(item.connectionPointId==null?'missing':connectionIssue(item,point,items)?'invalid':'selected'):null;
+   rows.push({id:a.id,groupId:g.id,circuitId:g.circuitId??null,name:a.name,reserve:!!a.reserve,installedW:a.installedW,factor:a.factor??null,phases:g.phases.slice(),phaseOrigin,connectionPointId:appliance?item.connectionPointId??null:null,connectionState,powerSource:appliance?item.source:null,fullA:a.reserve?null:onPhases(g,a.fullCurrents),scenarioA:onPhases(g,a.currents)});
+  }
+ }
  const scenarios=['all','cooking','laundry','heating'].map(scenario=>{
   const knownA=[0,0,0],reserveA=[0,0,0];let unknown=false;
   for(const g of b.groups){
