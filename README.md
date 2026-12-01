@@ -2,7 +2,13 @@
 
 Jednoduchý nástroj pro předběžné výkazy elektroinstalačního materiálu a rozpočty bytových elektroinstalací.
 
-## Aktuální verze 0.5.3 – rozpis zátěží a doklady současnosti (#1 / #9)
+## Aktuální verze 0.5.4 – stav připojení a původ fází
+
+Rozpis zatížení u každého spotřebiče rozlišuje chybějící či neplatnou vazbu a uživatelem vybraný bod. Uvádí původ příkonu (šablona, odhad nebo uživatelský štítkový údaj) a zda fáze pocházejí z automatického návrhu, ruční fixace okruhu/bodu/spotřebiče, nebo zůstávají neurčené kvůli konfliktu či nedostatku fází. Ruční fixace ani vybraný bod nejsou ověřením skutečné instalace, jištění nebo N/PE.
+
+Stejné údaje jsou v tisku i exportu bilance jako doplňující pole řádků `audit.version:1`: `phaseOrigin`, `connectionState`, `connectionPointId`, `powerSource`. JSON projektu zůstává v16. Jde o odvozenou diagnostiku: nemění připojení, okruhy, trasy, fáze, současnost, příkony ani přívod. Neznámé údaje zůstávají neznámé; automatické koeficienty a doporučení vyššího jističe nejsou přidány. Dosavadní pravidla konstruktoru Noark a cenové podklady KV Elektro jsou zachovány.
+
+## Verze 0.5.3 – rozpis zátěží a doklady současnosti (#1 / #9)
 
 V **Schéma → Parametry přívodu a bilance** je rozpis příspěvků jednotlivých spotřebičů, svítidel a rezerv do L1/L2/L3. Plný provoz bez snížení, zvolený scénář a rezervní minimum okruhu jsou oddělené. Neznámý proud je `?`, nepřípustné fáze se nepředstírají jako známá nula. Seznam chybějících připojení a příkonů má označení prvků a přímé odkazy do vlastností, i když jde o více stejných upozornění.
 

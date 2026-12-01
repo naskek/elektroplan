@@ -1,3 +1,24 @@
+# ElektroPlan 0.5.4 – stav připojení a původ fází (1. 12. 2026)
+
+Výchozí main: `e525318a13463587bfc7fade589bfe0ab3f68d66` (merge PR #16 po nezávislé kontrole). Na původním HEAD PR #16 prošlo 99 Node testů a 68 browser scénářů včetně obou lokálních soukromých kontrol. GitHub CI a Pages deployment na merge commitu skončily úspěšně. Publikovaná 0.5.3 byla ověřena v Chrome syntetickým projektem: audit, chybějící údaje, konstruktor a tisk, bez chyby JS. Soukromý JSON nebyl použit na veřejné doméně.
+
+## Malý navazující inkrement
+
+- Odvozené řádky auditu uvádějí stav vazby na bod, zdroj příkonu a původ fází: automatický návrh, ruční fixace nebo neurčeno při konfliktu. Stejná data používá UI, export bilance a tisk. Vybraný bod ani fixace nepředstírají ověření instalace nebo ochrany.
+- Žádná změna výpočtu proudů, optimalizace, topologie, tras, současnosti nebo vstupních údajů. Projekt zůstává v16; rozšířený audit v1 je odvozený výstup. UI zůstává česky, konstruktor Noark a cenové podklady KV Elektro zachovány.
+- Na soukromém projektu lokálně ověřeno zachování importu/exportu, uložených okruhů, vazeb a tras. Chybějící připojení, neznámé příkony a nepotvrzený přívod zůstávají nedoplněné. Provozní omezení nebyla dodána, proto nebyly vymyšleny redukční koeficienty nebo doporučen vyšší jistič.
+
+## Ověření výsledné změny
+
+- `npm test`: 102 passed / 0 failed.
+- Úplný Chrome browser běh: 69 passed / 0 skipped / 0 failed, včetně dvou opt-in soukromých scénářů. Samostatně 5 scénářů auditu po změně. CI bez soukromého souboru oba soukromé scénáře přeskočí.
+- Nové kontroly pokrývají fixace okruhu, bodu a spotřebiče, automatický návrh, konflikty, odstraněné/nekompatibilní/přeplněné body, export auditu, tisk, úzký viewport a neměnnost projektu.
+- Zachovány regresní kontroly v1–v15 migrací, JSON v16, autosave, undo/redo, KV Elektro cen, konstruktoru, PEN/N, pólů, proudů a světelných RCD. Nejde o nové úplné normové ověření ČSN.
+- Soukromý PDF po změně má 15 A4 stran; vykresleno Popplerem a prohlédnut přehled stran i detail změněné tabulky. Zalamování bez ořezu. Fyzická tiskárna netestována.
+- `git diff --check`: bez chyb. Soukromé soubory a geometrie nejsou sledovány Git a nejsou součástí PR.
+
+---
+
 # ElektroPlan 0.5.3 – rozpis zatížení (1. 12. 2026)
 
 Výchozí main: `ba7869930b92238f2d54437fd2b2cf8a9332864b` (merge PR #15). Přečteny aktuální Issues #1, #3, #9 a #11 včetně komentářů. Vybrán malý navazující inkrement pro kontrolu příčin překročení 3×25 A; Issues zůstávají otevřené. Topologie a konstruktor již existují v main, další samostatný návrh editoru se nevytváří.
