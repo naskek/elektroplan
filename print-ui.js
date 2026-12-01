@@ -94,7 +94,8 @@
   el('strong',supply,'','Přívod '+voltage);
   el('span',supply,'','Hlavní jistič: '+(s.mainA==null?'Nezadáno':s.mainA+' A')+(s.confirmed?' · zadáno uživatelem':' · nepotvrzeno'));
   const supplyCheck=LoadEngine.assessSupply(model.balance);
-  if(supplyCheck.status==='overload')el('p',supply,'printWarning','Překročen zadaný hlavní jistič. Snížený scénář nenahrazuje kontrolu plné zátěže.');
+  if(supplyCheck.status==='overload')el('p',supply,'printWarning',supplyCheck.scenarioOverload?'Zvolený scénář s rezervou překračuje limit přívodu.':'Plný současný provoz s rezervou překračuje limit; známá část zvoleného scénáře je pod limitem. Dostatečnost není potvrzena.');
+  renderLoadAudit(parent,model.balance);
   el('p',parent,'','Známý instalovaný příkon: '+fmt(model.balance.installedW/1000)+' kW'+(model.balance.incomplete?' + neznámé části':''));
   const currents=el('table',parent,'printTable'),heads=el('tr',el('thead',currents));
   for(const head of ['Fáze','Scénář (A)','Plný provoz s nastavenou rezervou (A)'])el('th',heads,'',head);

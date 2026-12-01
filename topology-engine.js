@@ -5,7 +5,7 @@ const TopologyEngine=(()=>{
  const ordered=v=>Array.isArray(v)?v.map(ordered):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])])):v;
  const key=v=>JSON.stringify(ordered(v));
  const electric=a=>Object.fromEntries(Object.entries(a).filter(([k])=>!['p','rotation','roomId','roomMode','roomConflict','name','panelDesign'].includes(k)));
- function inputs(items,circuits,settings,eff){return key({items:items.filter(logical).map(electric).sort((a,b)=>a.id-b.id),circuits:circuits.map(c=>({...c,name:undefined,pointIds:[...c.pointIds].sort((a,b)=>a-b),applianceIds:[...c.applianceIds].sort((a,b)=>a-b)})).sort((a,b)=>a.id-b.id),settings,eff});}
+ function inputs(items,circuits,settings,eff){return key({items:items.filter(logical).map(electric).sort((a,b)=>a.id-b.id),circuits:circuits.map(c=>({...c,name:undefined,pointIds:[...c.pointIds].sort((a,b)=>a-b),applianceIds:[...c.applianceIds].sort((a,b)=>a-b)})).sort((a,b)=>a.id-b.id),settings:Object.fromEntries(Object.entries(settings).filter(([k])=>k!=='scenarioNote')),eff});}
  const empty=()=>({version:1,reviewed:null});
  const valid=s=>!!s&&s.version===1&&(s.reviewed===null||typeof s.reviewed==='string'&&s.reviewed.length<=20000000);
  function members(c,items){

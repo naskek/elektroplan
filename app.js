@@ -1694,16 +1694,17 @@ let loadFields={};
 function initLoadUI(){
  const sel=$('applianceTemplate');for(const category of [...new Set(LoadEngine.templates.map(t=>t[1]))]){const opt=document.createElement('optgroup');opt.label=category;for(const t of LoadEngine.templates.filter(t=>t[1]===category)){const o=document.createElement('option');o.value=t[0];o.textContent=t[2]+(t[3]?' · '+fmt(t[3]/1000)+' kW':'');opt.append(o)}sel.append(opt)}sel.value='custom';initApplianceWizard();
  const host=$('loadConfig'),basic=$('loadBasic');host.className=basic.className='loadConfigGrid';
- const field=(key,l,o=null,t='number')=>loadFields[key]=loadField(['phaseCount','mainA','freeSocketW','socketReserveMode','demandFactor','scenario'].includes(key)?basic:host,l,key==='demandFactor'?(loadSettings[key]??1)*100:loadSettings[key],o,t);
+ const field=(key,l,o=null,t='number')=>loadFields[key]=loadField(['phaseCount','mainA','freeSocketW','socketReserveMode','demandFactor','scenario','scenarioNote'].includes(key)?basic:host,l,key==='demandFactor'?(loadSettings[key]??1)*100:loadSettings[key],o,t);
  field('phaseCount','Dostupný přívod',[[1,'1 fáze'],[3,'3 fáze']]);field('ln','Napětí L–N (V)');field('ll','Napětí L–L (V)');field('mainA','Stávající hlavní jistič (A/fázi, prázdné = neznámý)');
  field('earthing','Síť',['unknown','TN-C','TN-S','TN-C-S','TT','IT'].map(x=>[x,x==='unknown'?'Neurčeno':x]));
  field('socketReserveMode','Zátěž volných zásuvek',[['known','Pouze zadané spotřebiče'],['reserve','Včetně rezervy zásuvek']]);
  field('demandFactor','Současnost známých zátěží (%)');loadFields.demandFactor.min=0;loadFields.demandFactor.max=100;field('freeSocketW','Min. odhad zásuvkového okruhu (W)');field('scenario','Scénář',[['all','Vše současně'],['cooking','Vaření'],['laundry','Praní'],['heating','Vytápění']]);
+ field('scenarioNote','Odůvodnění současnosti (provoz, zdroj, omezení)',null,'text');loadFields.scenarioNote.maxLength=1000;
  const l=document.createElement('label'),check=document.createElement('input');check.type='checkbox';l.append(check);const text=document.createElement('span');text.textContent=' Stávající přívod ověřen uživatelem';l.append(text);basic.append(l);loadFields.confirmed=check;
  $('openLoadBalance').onclick=()=>{syncLoadSettings();$('loadStatus').textContent='';$('loadDialog').showModal();updateLoadReport()};
  $('closeLoadBalance').onclick=()=>$('loadDialog').close();
- $('applyLoadSettings').onclick=()=>{const v={...loadSettings};for(const k of ['phaseCount','ln','ll','mainA','freeSocketW'])v[k]=String(loadFields[k].value).trim()===''?(k==='mainA'?null:NaN):Number(loadFields[k].value);for(const k of ['earthing','scenario','socketReserveMode'])v[k]=loadFields[k].value;v.confirmed=loadFields.confirmed.checked;v.demandFactor=String(loadFields.demandFactor.value).trim()===''?NaN:Number(loadFields.demandFactor.value)/100;if(!LoadEngine.validSettings(v)){$('loadStatus').textContent='Neplatné hodnoty. Současnost musí být 0 až 100 %.';return}recordChange();loadSettings=v;$('loadStatus').textContent='';render()};
- $('exportLoadContract').onclick=()=>{const o=getLoadBalance(),a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:'application/json'}));a.href=url;a.download='elektroplan-bilance.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+ $('applyLoadSettings').onclick=()=>{const v={...loadSettings};for(const k of ['phaseCount','ln','ll','mainA','freeSocketW'])v[k]=String(loadFields[k].value).trim()===''?(k==='mainA'?null:NaN):Number(loadFields[k].value);for(const k of ['earthing','scenario','socketReserveMode'])v[k]=loadFields[k].value;v.scenarioNote=loadFields.scenarioNote.value.trim();v.confirmed=loadFields.confirmed.checked;v.demandFactor=String(loadFields.demandFactor.value).trim()===''?NaN:Number(loadFields.demandFactor.value)/100;if(!LoadEngine.validSettings(v)){$('loadStatus').textContent='Neplatné hodnoty. Současnost musí být 0 až 100 %.';return}recordChange();loadSettings=v;$('loadStatus').textContent='';render()};
+ $('exportLoadContract').onclick=()=>{const o=getLoadBalance();o.audit=LoadEngine.audit(items,o);const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:'application/json'}));a.href=url;a.download='elektroplan-bilance.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
  syncLoadSettings();
 }
 function syncLoadSettings(){for(const [k,n] of Object.entries(loadFields)){if(k==='confirmed')n.checked=loadSettings[k];else n.value=String(k==='demandFactor'?(loadSettings[k]??1)*100:(loadSettings[k]??(k==='socketReserveMode'?'reserve':'')))}}
@@ -1741,12 +1742,37 @@ function renderSupplyCheck(host,b){
  const s=LoadEngine.assessSupply(b),add=(t,cls='loadMuted')=>{const p=document.createElement('p');p.className=cls;p.textContent=t;host.append(p);};
  const box=document.createElement('section');box.className='supplyCheck';box.dataset.status=s.status;host.append(box);host=box;
  add('Stávající přívod: '+b.settings.phaseCount+'×'+(b.settings.mainA==null?'neznámý':b.settings.mainA+' A')+' · '+(b.settings.confirmed?'ověřen uživatelem':'nepotvrzený předpoklad'),'loadRow');
- add(({overload:'Zadaný hlavní jistič je překročen v předběžné bilanci.',incomplete:'Neúplné nebo rozporné údaje – dostatečnost přívodu nelze potvrdit.',estimate:'Odhad je pod zadaným limitem; obsahuje předpoklady.',within:'Zadané proudy jsou pod limitem v této předběžné bilanci.'})[s.status],s.status==='overload'?'loadAlert':s.status==='incomplete'?'warn':'loadRow');
+ add(({overload:s.scenarioOverload?'Zvolený scénář s rezervou překračuje zadaný limit přívodu.':'Plný současný provoz s rezervou překračuje limit; známá část zvoleného scénáře je pod limitem. Dostatečnost přívodu není potvrzena.',incomplete:'Neúplné nebo rozporné údaje – dostatečnost přívodu nelze potvrdit.',estimate:'Odhad je pod zadaným limitem; obsahuje předpoklady.',within:'Zadané proudy jsou pod limitem v této předběžné bilanci.'})[s.status],s.status==='overload'?'loadAlert':s.status==='incomplete'?'warn':'loadRow');
  for(let i=0;i<b.settings.phaseCount;i++)add('L'+(i+1)+': scénář '+fmt(s.scenarioA[i])+' A · nominální zatížení s rezervou '+fmt(s.nominalA[i])+' A / '+(b.settings.mainA==null?'neznámý':b.settings.mainA+' A'),Math.max(s.scenarioA[i],s.nominalA[i])>(b.settings.mainA??Infinity)+1e-8?'loadAlert':'loadMuted');
  if(s.incomplete)add('Součty mohou být pouze dílčí. Chybějící / nepřiřazené zátěže nejsou nuly. Kandidát se při neúplných údajích neurčuje.');
- if(s.candidateA!=null)add('Výpočtový kandidát ze standardní řady: '+b.settings.phaseCount+'×'+s.candidateA+' A – pouze orientační porovnání obálky nominálního a scénářového zatížení na stejných fázích.');
+ if(s.candidateA!=null&&s.candidateA<=(b.settings.mainA??0))add('Výpočtový kandidát ze standardní řady: '+b.settings.phaseCount+'×'+s.candidateA+' A – pouze orientační porovnání obálky nominálního a scénářového zatížení na stejných fázích.');
+ if(s.nominalOverload)add('Plný provoz je horní obálka známých zátěží a nastaveného rezervního minima. Sám neurčuje potřebný vyšší jistič. Doložte provozní scénáře a prověřte jednotlivé fáze.');
  add('Nominální zatížení používá dostupné štítkové proudy, jinak příkon a PF; bez zadaného PF předpokládá 1. Scénář nemění instalovaný příkon.');
  add('Předběžná inženýrská bilance, nikoli normové ověření ochrany. Kandidát nemění stávající přívod. Zvýšení vyžaduje kontrolu sítě, vedení, ochrany a souhlas distributora; samotná bilance instalaci nepovoluje.');
+}
+// Stejný odvozený rozpis pro dialog i tisk, bez další kopie projektu.
+function renderLoadAudit(parent,b,interactive=false){
+ const audit=LoadEngine.audit(items,b),s=b.settings;
+ const add=(host,tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;host.append(e);return e;};
+ const root=add(parent,'section','','loadAudit');root.setAttribute('aria-label','Rozpis zatížení');
+ add(root,'h3','Rozpis zatížení a chybějící údaje');
+ add(root,'p','Přívod: '+s.phaseCount+'×'+(s.mainA??'?')+' A · '+(audit.supplyConfirmed?'ověřen uživatelem':'nepotvrzeno')+'.');
+ const problem=(title,list)=>{add(root,'p',title+' ('+list.length+'): '+(list.length?'':'žádné.'));for(const x of list){const a=items.find(a=>a.id===x.id),label=elementMark(a)+' · '+(x.name||labels[a.type])+(x.reason?' — '+x.reason:'');if(interactive)editorButton(root,label,()=>goLoadObject(x.id));else add(root,'p',label);}};
+ problem('Spotřebiče bez platného připojení',audit.unlinked);
+ problem('Svítidla s neznámým příkonem',audit.unknownLights.map(id=>({id})));
+ add(root,'p',audit.scenarioNote?'Odůvodnění současnosti: '+audit.scenarioNote:'Odůvodnění současnosti není zadáno. Koeficienty jsou uživatelský odhad, nikoli ověřené normové hodnoty.');
+ add(root,'p','Známý instalovaný příkon '+fmt(b.installedW/1000)+' kW; scénář známých zátěží '+fmt(b.breakdown.knownW/1000)+' kW; doplnění rezervy zásuvek '+fmt(b.breakdown.reserveW/1000)+' kW. Neznámé části nejsou nuly.');
+ const table=(host,heads)=>{const wrap=add(host,'div','','loadAuditScroll'),t=add(wrap,'table','','markingTable printTable'),tr=add(add(t,'thead'),'tr');for(const h of heads)add(tr,'th',h);return add(t,'tbody');};
+ const amps=a=>a==null?'?':a.slice(0,s.phaseCount).map((v,i)=>'L'+(i+1)+': '+(v==null?'?':fmt(v))+' A').join(' · ');
+ let host=root;if(interactive){host=add(root,'details');add(host,'summary','Příspěvky jednotlivých prvků do fází');}
+ const body=table(host,['Prvek / okruh','Současnost','Plný provoz bez rezervy','Zvolený scénář']);
+ for(const row of audit.rows){const tr=add(body,'tr');tr.dataset.loadId=row.id??row.groupId;const a=items.find(a=>a.id===row.id),label=(a?elementMark(a)+' · ':'')+row.name+' / '+(b.groups.find(g=>g.id===row.groupId)?.name||row.groupId),cell=add(tr,'td');if(interactive&&a)editorButton(cell,label,()=>goLoadObject(row.id));else cell.textContent=label;
+  add(tr,'td',row.reserve?'minimum okruhu':row.factor==null?'?':fmt(row.factor*100)+' %');add(tr,'td',row.reserve?'samostatně ve scénáři':amps(row.fullA));add(tr,'td',amps(row.scenarioA));
+ }
+ add(root,'p','Srovnání scénářů používá stejné fáze jako zvolený scénář. Změna scénáře může nabídnout jiné rozdělení; skutečné fáze je nutné potvrdit nebo ručně fixovat.');
+ const comparison=table(root,['Scénář','Známé zátěže','Rezerva zásuvek','Celkem / limit přívodu']);
+ for(const row of audit.scenarios){const tr=add(comparison,'tr');tr.dataset.scenario=row.scenario;add(tr,'td',({all:'Vše současně',cooking:'Vaření',laundry:'Praní',heating:'Vytápění'})[row.scenario]);add(tr,'td',amps(row.knownA));add(tr,'td',amps(row.reserveA));add(tr,'td',amps(row.phaseA)+(row.incomplete?' · neúplné údaje':'')+' · '+(s.mainA==null?'limit neznámý':row.overload?'nad limitem':'dílčí součet pod limitem'));}
+ add(root,'p','Vše současně také používá celkovou současnost '+fmt((s.demandFactor??1)*100)+' %. Sloupec plného provozu je bez snížení. Při volných zásuvkách se rezerva doplňuje do minima jednou na okruh; snížení příkonu může tuto rezervu zvýšit. Obdobné scénáře nejsou důkazem dostatečnosti.');
 }
 function renderLoadScenarios(){
  const host=$('loadScenarios');host.replaceChildren();host.style.overflowX='auto';
@@ -1775,7 +1801,7 @@ function updateLoadReport(){
  editorButton(summary,'Otevřít bilanci',()=>{$('openLoadBalance').click()});
  if(!$('loadDialog').open)return;
  const host=$('loadDetails'),groups=$('loadGroups'),issues=$('loadIssues');host.replaceChildren();groups.replaceChildren();issues.replaceChildren();
- renderSupplyCheck(host,b);renderLoadScenarios();
+ renderSupplyCheck(host,b);renderLoadAudit(host,b,true);renderLoadScenarios();
  const stats=document.createElement('div');stats.className='loadStats';host.append(stats);
  for(const [label,value,note] of [['Instalovaný příkon',kw(b.installedW),'Známé spotřebiče a svítidla'],['Současná zátěž',kw(d.knownW),'Současnost '+fmt((loadSettings.demandFactor??1)*100)+' %'],['Rezerva zásuvek',kw(d.reserveW),'Navržené okruhy'],['Celkový odhad',kw(b.designW),'Zátěž + rezerva']]){
  const card=document.createElement('div');card.className='loadStat';stats.append(card);line(card,label);const v=document.createElement('strong');v.textContent=value;card.append(v);line(card,note,'loadMuted')}
@@ -1796,11 +1822,11 @@ function updateLoadReport(){
  const row=line(groups,g.name+' · '+kw(g.designW),'loadRow');
  line(row,(g.phases.length?g.phases.map(x=>'L'+(x+1)).join('+'):'bez přiřazení')+' · '+(g.amps?g.phases.map(x=>fmt(g.amps[x])+' A').join(' / '):'? A'),'loadMuted');
  const det=document.createElement('details'),sm=document.createElement('summary');sm.textContent='Spotřebiče a nastavení ('+g.loads.length+')';det.append(sm);row.append(det);
- for(const a of g.loads)line(det,a.name+' · instalováno '+(a.installedW==null?'neznámé':kw(a.installedW))+' · scénář '+(a.designW==null?'neznámé':kw(a.designW))+(a.reserve?' · odhad rezervy':' · '+({template:'šablona – předpoklad',estimate:'vlastní odhad',nameplate:'štítek potvrzený uživatelem'}[a.source]||'odhad osvětlení'))+(a.nameplateA?' · štítkový proud':a.pf==null&&!a.reserve?' · PF = 1 předpoklad':''));
+ for(const a of g.loads)line(det,(a.id!=null?elementMark(items.find(x=>x.id===a.id))+' · ':'')+a.name+' · instalováno '+(a.installedW==null?'neznámé':kw(a.installedW))+' · scénář '+(a.designW==null?'neznámé':kw(a.designW))+(a.reserve?' · odhad rezervy':' · '+({template:'šablona – předpoklad',estimate:'vlastní odhad',nameplate:'štítek potvrzený uživatelem'}[a.source]||'odhad osvětlení'))+(a.nameplateA?' · štítkový proud':a.pf==null&&!a.reserve?' · PF = 1 předpoklad':''));
  lockGroup(det,g);const id=g.routeId??g.applianceIds[0]??g.pointIds[0];if(id)editorButton(det,'Přejít na objekt',()=>goLoadObject(id));
  }
  const counts=new Map();for(const d of b.diagnostics){const k=d.level+'|'+d.msg;if(!counts.has(k))counts.set(k,{...d,n:0,ids:new Set()});const c=counts.get(k);c.n++;if(d.id!=null)c.ids.add(d.id)}
- for(const d of [...counts.values()].sort((a,b)=>({error:0,missing:1,warning:2}[a.level]-{error:0,missing:1,warning:2}[b.level]))){const row=line(issues,({error:'Chyba',warning:'Upozornění',missing:'Chybí údaje'})[d.level]+': '+d.msg+(d.n>1?' (×'+d.n+')':''),'loadDiagnostic '+d.level);if(d.ids.size===1)editorButton(row,'Zobrazit prvek',()=>goLoadObject([...d.ids][0]))}
+ for(const d of [...counts.values()].sort((a,b)=>({error:0,missing:1,warning:2}[a.level]-{error:0,missing:1,warning:2}[b.level]))){const row=line(issues,({error:'Chyba',warning:'Upozornění',missing:'Chybí údaje'})[d.level]+': '+d.msg+(d.n>1?' (×'+d.n+')':''),'loadDiagnostic '+d.level);for(const id of d.ids){const a=items.find(a=>a.id===id);if(a)editorButton(row,elementMark(a)+' · '+(a.name||labels[a.type]),()=>goLoadObject(id))}}
  if(!counts.size)line(issues,'Bez dalších upozornění.','loadMuted');
 }
 function validProject(o){
