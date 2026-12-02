@@ -53,8 +53,9 @@ function renderPanelUI(){
  editorButton(actions,model.saved?'Doplnit automatický návrh':'Vytvořit a uložit návrh',()=>panelChange(x=>{panelOpenState.set('rails',true);const next=PanelEngine.propose(p,circuits,b,x,x.strategy);Object.assign(x,next);}));
  eText(host,'p',Object.entries(model.counts).filter(([,n])=>n).map(([t,n])=>PanelEngine.names[t]+': '+n).join(' · ')||'Žádné přístroje nejsou zvoleny.','panelCounts');
  if(model.saved){
+  if(v.enclosure&&v.enclosure.wiringBasis!==PanelEngine.wiringBasis(v,b))eText(host,'p','Osazení nebo zatížení se změnilo. Znovu doložte ztráty vodičů a spojů skříně.','warn');
   renderPanelTopology(host,model,cs,b);renderPanelRails(host,model);
-  panelEvidenceForm(host,'enclosure','Tepelné posouzení skříně',v.enclosure,PanelEngine.enclosureBasis(v),(x,e)=>{x.enclosure=e;});
+  panelEvidenceForm(host,'enclosure','Tepelné posouzení skříně',v.enclosure,PanelEngine.enclosureBasis(v),(x,e)=>{x.enclosure={...e,wiringBasis:PanelEngine.wiringBasis(x,b)};});
   const apparatus=panelDetails(host,'Přístroje a ruční úpravy ('+v.devices.length+')','devices');
   eText(apparatus,'p','P = počet fázových pólů, N = neutrální vodič, DIN = šířka přístroje. MCB = jistič, RCD = proudový chránič, RCBO = jističochránič. Rozměry návrhu jsou orientační. Doplňte skutečnou šířku v DIN. Proud, charakteristiku a vypínací schopnost volí odborník podle vedení a sítě.');
   for(const d of v.devices)renderPanelDevice(apparatus,d,model,cs);

@@ -87,10 +87,10 @@ test('stale apparatus, changed routes, TT and absent loop never reuse an old dis
  l.evidence.source='';assert.equal(result('disconnection').status,'unknown');
 });
 test('thermal budget counts selected apparatus, other losses, incomplete bounds and enclosure conditions',()=>{
- const f=fixture();f.v.enclosure={limitW:25,otherW:0,ambient:35,source:'Zkušební skříň',basis:P.enclosureBasis(f.v)};
+ const f=fixture();f.v.enclosure={limitW:25,otherW:0,ambient:35,source:'Zkušební skříň',basis:P.enclosureBasis(f.v),wiringBasis:P.wiringBasis(f.v,f.b)};
  for(const d of f.v.devices)d.evidence={lossW:2,source:'Měřená ztráta',basis:P.deviceBasis(f.v,d,f.b)};
  const thermal=()=>rule(evaluate(f),'assembly.loss')[0];assert.equal(thermal().status,'pass');assert.equal(thermal().inputs.actual,f.v.devices.length*2);
- delete f.v.devices[1].evidence;assert.equal(thermal().status,'unknown');f.v.enclosure.limitW=1;assert.equal(thermal().status,'fail');
+ f.v.devices[1].position={row:1,col:0};assert.equal(thermal().status,'unknown');f.v.devices[1].position=null;delete f.v.devices[1].evidence;assert.equal(thermal().status,'unknown');f.v.enclosure.limitW=1;assert.equal(thermal().status,'fail');
  f.v.railWidth=18;assert.equal(thermal().status,'unknown');assert.equal(P.valid(f.v),true);f.v.enclosure.otherW=-1;assert.equal(P.valid(f.v),false);
 });
 test('product previews leave all manual choices unchanged and do not assign conditional RCCB capacity as breaking capacity',()=>{
