@@ -118,6 +118,8 @@
    el('h3',container,'',title);
    const panelModel=model.panels.find(p=>p.id===section.p?.id);
    const selected=panelModel?.devices||[];
+   const supply=panelModel?.design.supply;
+   if(supply)el('p',container,'printPanelMeta','Samostatný přívod: '+supply.phases.map(p=>'L'+(p+1)).join(' + ')+' · '+(supply.mainA??'?')+' A/fázi · '+supply.earthing+' · '+(supply.confirmed?'zadáno uživatelem':'nepotvrzeno'));
    if(panelModel?.results.some(r=>r.status==='fail'))el('p',container,'printWarning','Návrh rozvaděče obsahuje závady. Vybrané přístroje nejsou potvrzené pro montáž.');
    for(const result of panelModel?.results.filter(r=>r.status==='fail')||[])el('p',container,'printWarning',result.msg);
    const main=selected.find(d=>d.type==='SWITCH');
@@ -217,7 +219,7 @@
   const inventory=document.getElementById('roomInventory');
   const bill=document.getElementById('estimateBill');
   if(inventory)estimate.append(readableClone(inventory));
-  if(bill)estimate.append(readableClone(bill));
+  if(bill){const full=document.createElement('div');eText(full,'p','Oceněná část (celý projekt): '+fmt(model.bill.priced)+' Kč');eText(full,'p','Mezisoučet; '+model.bill.missingPrices+' pozic bez ceny · '+model.bill.unknownQty+' pozic s neznámým množstvím.');renderBillRows(full,model,model.bill.rows,false);renderApparatusSummary(full,model.bill,false);estimateAssumptions(full,false);estimate.append(readableClone(full));}
   el('p',estimate,'printWarning','Ceny a rozsah jsou orientační; neznámé položky a délky nejsou zahrnuty do konečné ceny.');
   // Hlavička patří na první skutečný list; jinak by A4 na šířku vytisklo prázdnou úvodní stránku.
   root.querySelector('.printSheet')?.prepend(header);

@@ -1,6 +1,21 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const ctx=vm.createContext({});for(const f of ['load-engine','circuit-engine','norm-registry','panel-engine','estimate-engine'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',f+'.js'),'utf8'),ctx);
 const {L,C,E}=vm.runInContext('({L:LoadEngine,C:CircuitEngine,E:EstimateEngine})',ctx),settings=L.defaults();
+test('existing and removed points stay in inventory, shared frames and explicit boxes are counted once',()=>{
+ const items=[{...pt(1,'socket2'),mechanisms:1,fitting:{boxes:1,frames:1,posts:2,frameId:'shared'}},{...pt(2,'switch6'),fitting:{boxes:1,frames:1,posts:2,frameId:'shared'}},{...pt(3,'socket3'),procurementState:'existing'},{...pt(4,'socket'),procurementState:'remove'}],m=calc(items,[]),r=key=>m.bill.rows.find(r=>r.key===key);
+ assert.equal(r('point:socket').qty,1);assert.equal(r('install').qty,2);assert.equal(r('boxes').qty,2);assert.equal(r('boxes').complete,true);assert.equal(r('frames').qty,1);assert.equal(r('frames').complete,true);assert.equal(r('point:socket').sources.length,1);assert.equal(r('point:socket').sources[0].qty,1);assert.equal(items.length,4);
+ items[1].fitting.frames=2;assert.equal(calc(items,[]).bill.rows.find(r=>r.key==='frames').qty,null);
+ assert.equal(calc([pt(1,'socket')],[]).bill.rows.find(r=>r.key==='frames').qty,null);assert.equal(calc([pt(1,'socket')],[]).bill.rows.find(r=>r.key==='boxes').complete,false);
+ for(const a of [{...pt(1,'socket'),fitting:{boxes:-1}},{...pt(1,'socket'),fitting:{frames:1.5}},{...pt(1,'socket'),procurementState:'bad'},{...pt(1,'room'),fitting:{boxes:1}}])assert.equal(E.validPointSpec(a),false);
+});
+test('manual rows, corrections, exclusions and stale references preserve source quantities and subtotal',()=>{
+ const s={...E.defaults(),manualRows:[{id:'1',category:'Práce',name:'Doprava',unit:'soubor',qty:2,note:'Dohodnutý rozsah'}],prices:{'point:socket':100,'manual:1':50},adjustments:{'point:socket':{qty:3,note:'Zadaný náhradní mechanismus'},'manual:1':{excluded:true,note:'Samostatná zakázka'},old:{qty:2}}};
+ assert.equal(E.valid(s),true);const before=JSON.stringify(s),items=[pt(1,'panel'),pt(2,'socket')],m=calc(items,[c(3)],s),r=m.bill.rows.find(r=>r.key==='point:socket');
+ assert.equal(r.autoQty,1);assert.equal(r.qty,3);assert.equal(r.adjusted,true);assert.equal(r.sources[0].objectId,2);assert.equal(r.sources[0].circuitIds[0],3);assert.equal(r.sources[0].panelIds[0],1);assert.equal(m.bill.priced,300);assert.equal(m.bill.orphanAdjustments[0],'old');assert.equal(JSON.stringify(s),before);
+ const changed=calc([...items,pt(4,'socket')],[c(3)],s).bill.rows.find(r=>r.key==='point:socket');assert.equal(changed.autoQty,2);assert.equal(changed.qty,3);
+ delete s.adjustments['point:socket'];assert.equal(calc(items,[c(3)],s).bill.priced,100);
+ for(const change of [{manualRows:[{...s.manualRows[0],qty:-1}]},{manualRows:[s.manualRows[0],s.manualRows[0]]},{manualRows:[{...s.manualRows[0],id:'../bad'}]},{adjustments:{a:{qty:NaN}}},{adjustments:[]},{adjustments:{a:{excluded:'true'}}}])assert.equal(E.valid({...s,...change}),false);
+});
 const pt=(id,type,x=0,y=0)=>({id,type,p:{x,y}}),app=(id,key='fridge')=>({...L.makeAppliance(key),id,type:'appliance',p:{x:100,y:100}}),c=(id,kind='socket',pointIds=[2],applianceIds=[])=>({id,kind,pointIds,applianceIds,name:'Okruh '+id,panelId:1,cable:kind==='socket'?'CYKY-J 3×2,5':'CYKY-J 3×1,5'}),near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 function calc(items,cs,s=E.defaults()){const b=L.aggregate(items,settings,a=>a.watts??null,()=>null,cs),cables=E.cables(items,cs,.01,10,s),panels=E.panels(items,cs,b,s),capacity=L.connectionCapacity(items,()=>1);return {b,cables,panels,bill:E.bill(items,cs,b,cables,panels,capacity,s)};}
 test('room demand does not invent physical connection and is counted once',()=>{const items=[pt(1,'panel'),pt(2,'socket',100,100),app(3)],p=C.propose(items,[],3,()=>1,()=> 'Pokoj',{...settings,demandOnly:true});assert.equal(p.links.length,0);assert.equal(p.circuits.length,1);assert.equal(items[2].connectionPointId,null);assert.equal(L.aggregate(items,settings,()=>null,()=>null,p.circuits).installedW,150);assert.equal(C.propose(items,p.circuits,p.lastId,()=>1,()=> 'Pokoj',{...settings,demandOnly:true}).added.length,0);});

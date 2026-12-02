@@ -4,6 +4,20 @@ const plain=x=>JSON.parse(JSON.stringify(x));
 const appliance=(id,extra={})=>({...L.makeAppliance('custom'),type:'appliance',id,powerW:2300,pf:1,source:'nameplate',...extra});
 const settings={...L.defaults(),confirmed:true};
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
+test('shared phase optimization keeps one physical proposal across scenarios, locks and asymmetric branches',()=>{
+ const items=[appliance(1,{powerW:7200,mode:'2N',branchW:[4600,2600],phases:[0,1]}),appliance(2,{powerW:3000,factors:{cooking:1,laundry:0,heating:0}}),appliance(3,{powerW:2300,factors:{cooking:0,laundry:1,heating:.5}}),appliance(4,{powerW:1000,factors:{cooking:.5,laundry:.2,heating:1}})],s={...settings,phaseOptimization:'shared',demandFactor:.8,mainA:16},before=JSON.stringify({items,s});
+ let expected=null;
+ for(const scenario of ['all','cooking','laundry','heating']){
+  const b=L.aggregate(items,{...s,scenario}),assignment=plain(b.groups.map(g=>g.phases));if(expected)assert.deepEqual(assignment,expected);else expected=assignment;
+  assert.deepEqual(assignment[0],[0,1]);assert.equal(b.optimization,'exhaustive');assert.equal(b.phaseA.length,3);assert.equal(L.assessSupply(b).nominalOverload,true);
+  const a=L.audit(items,b);for(let i=0;i<3;i++)close(a.rows.reduce((sum,r)=>sum+(r.scenarioA[i]??0),0),b.phaseA[i]);
+ }
+ assert.equal(JSON.stringify({items,s}),before);assert.equal(L.validSettings({...s,phaseOptimization:'invalid'}),false);
+});
+test('shared optimizer respects common socket group and unknown loads without certifying a supply',()=>{
+ const items=[{id:1,type:'socket2'},appliance(2,{connectionPointId:1}),appliance(3,{connectionPointId:1,powerW:null})],s={...settings,phaseOptimization:'shared',assignments:{'p:1':[2]}};
+ const b=L.aggregate(items,s);assert.equal(b.groups.length,1);assert.deepEqual(plain(b.groups[0].phases),[2]);assert.equal(L.assessSupply(b).incomplete,true);assert.equal(b.groups[0].loads.length,2);
+});
 
 test('audit reconciles every component and reserve on the selected phases without mutation',()=>{
  const items=[{id:1,type:'socket2'},appliance(2,{connectionPointId:1,powerW:460}),appliance(3,{mode:'2N',powerW:7200,branchW:[4600,2600],phases:[2,0],factors:{cooking:.5,laundry:0,heating:1}})];

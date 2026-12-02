@@ -6,7 +6,7 @@ function topologyInput(){return TopologyEngine.inputs(items,circuits,loadSetting
 function reviewTopology(){topologyState.reviewed=topologyInput()}
 function routeIssues(r){return TopologyEngine.routeIssues(r,items,circuits,loadSettings,lightingSettings.eff)}
 function initRouteReviews(){TopologyEngine.initRoutes(items,circuits,loadSettings,lightingSettings.eff)}
-let lightingSettings=defaultLighting(),loadSettings={...LoadEngine.defaults(),socketReserveMode:'known'},circuits=[],estimateSettings=EstimateEngine.defaults();
+let lightingSettings=defaultLighting(),loadSettings={...LoadEngine.defaults(),mainA:null,socketReserveMode:'known'},circuits=[],estimateSettings=EstimateEngine.defaults();
 function lightValues(a,eff){const lm=Number.isFinite(a.lumens)&&a.lumens>0?a.lumens:null,w=Number.isFinite(a.watts)&&a.watts>0?a.watts:null;return {lm:lm??(w===null?null:w*eff),w:w??(lm===null?null:lm/eff),lmEstimated:lm===null&&w!==null,wEstimated:w===null&&lm!==null}}
 function lightSummary(area,lux,lights,settings){const values=lights.map(a=>lightValues(a,settings.eff)),sum=values.reduce((n,a)=>n+(a.lm??0),0),watts=values.reduce((n,a)=>n+(a.w??0),0),unknown=values.filter(a=>a.lm===null).length,required=area*lux/(settings.uf*settings.mf),deficit=Math.max(0,required-sum);return {sum,watts,unknown,required,deficit,actual:sum*settings.uf*settings.mf/area,perUnknown:unknown?deficit/unknown:null,estimated:values.filter(a=>a.lmEstimated||a.wEstimated).length}}
 const positiveIn=(v,max)=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=max;
@@ -82,7 +82,7 @@ $('newPlan').onclick=()=>{
   const a=blankSize($('blankWidth').value),b=blankSize($('blankHeight').value);
   if(a===null||b===null){message('Zadejte rozměry pracovní plochy od 1000 do 100000 mm.');return}
   if((img||items.length||pending.length)&&!confirm('Vytvořit nový půdorys? Neuložené změny budou ztraceny.'))return;
-  clearSelection();estimateSettings=EstimateEngine.defaults();loadSettings={...LoadEngine.defaults(),socketReserveMode:'known'};syncLoadSettings();lightingSettings=defaultLighting();syncLightingSettings();manual=true;w=a;h=b;img=null;source=null;angle=0;meters=.01;calibration=null;items=[];topologyState=TopologyEngine.empty();unplacedId=null;roomState=RoomEngine.empty();roomCache=null;circuits=[];seq=0;pending=[];dimensionOffsets=Object.create(null);hiddenDimensions=new Set();$('allDimensions').checked=false;$('showGaps').checked=false;resetHistory();drawBackground();setTool('room');
+  clearSelection();estimateSettings=EstimateEngine.defaults();loadSettings={...LoadEngine.defaults(),mainA:null,socketReserveMode:'known'};syncLoadSettings();lightingSettings=defaultLighting();syncLightingSettings();manual=true;w=a;h=b;img=null;source=null;angle=0;meters=.01;calibration=null;items=[];topologyState=TopologyEngine.empty();unplacedId=null;roomState=RoomEngine.empty();roomCache=null;circuits=[];seq=0;pending=[];dimensionOffsets=Object.create(null);hiddenDimensions=new Set();$('allDimensions').checked=false;$('showGaps').checked=false;resetHistory();drawBackground();setTool('room');
 };
 $('newDefault').onclick=()=>$('newPlan').click();
 $('upload').onclick=()=>$('file').click();
@@ -318,7 +318,7 @@ function recordChange(){pushBounded(undoStack,snapshot());redoStack.length=0;dra
 function resetHistory(){switchPlan=null;undoStack.length=0;redoStack.length=0;draftRedo=[];dimensionDrag=null;cancelComponentDrag()}
 function historyButtons(){$('undo').disabled=!pending.length&&!undoStack.length;$('redo').disabled=!draftRedo.length&&!redoStack.length}
 function restoreSnapshot(state){
-  if(state.reserve!==undefined)$('reserve').value=state.reserve;estimateSettings=state.estimateSettings||EstimateEngine.defaults();loadSettings=state.loadSettings||LoadEngine.defaults();syncLoadSettings();lightingSettings=state.lightingSettings||defaultLighting();syncLightingSettings();const nextRoomId=roomState.nextId;roomState=state.roomState||RoomEngine.empty();roomState.nextId=Math.max(roomState.nextId,nextRoomId);roomCache=null;topologyState=state.topologyState||TopologyEngine.empty();items=state.items;circuits=state.circuits||CircuitEngine.migrate(items);seq=Math.max(seq,state.seq);meters=state.meters;calibration=state.calibration;dimensionOffsets=Object.assign(Object.create(null),state.dimensionOffsets||{});hiddenDimensions=new Set(state.hiddenDimensions||[]);
+  if(state.reserve!==undefined)$('reserve').value=state.reserve;estimateSettings=state.estimateSettings||EstimateEngine.defaults();loadSettings=state.loadSettings||{...LoadEngine.defaults(),mainA:null};syncLoadSettings();lightingSettings=state.lightingSettings||defaultLighting();syncLightingSettings();const nextRoomId=roomState.nextId;roomState=state.roomState||RoomEngine.empty();roomState.nextId=Math.max(roomState.nextId,nextRoomId);roomCache=null;topologyState=state.topologyState||TopologyEngine.empty();items=state.items;circuits=state.circuits||CircuitEngine.migrate(items);seq=Math.max(seq,state.seq);meters=state.meters;calibration=state.calibration;dimensionOffsets=Object.assign(Object.create(null),state.dimensionOffsets||{});hiddenDimensions=new Set(state.hiddenDimensions||[]);
   pending=[];draftRedo=[];switchPlan=null;hoverPoint=null;dragOrigin=null;clearSelection();
   if(calibration)$('known').value=calibration.mm;
   render();drawPreview();
@@ -720,16 +720,6 @@ function buildObjectEditor(host,a,side,popup=false){
     editorButton(host,'Použít polohu',()=>{if(x.value.trim()===''||y.value.trim()===''||rotation.value.trim()===''){error.textContent='Vyplňte všechny hodnoty.';return}save(componentPosition(Number(x.value),Number(y.value),meters,w,h,origin),Number(rotation.value))});
     if(bounds)editorButton(host,'Doprostřed místnosti',()=>save({x:(bounds.x+bounds.X)/2,y:(bounds.y+bounds.Y)/2},a.rotation||0));
     editorButton(host,'Otočit o 90°',()=>save({...a.p},(a.rotation||0)+90));
-    if(a.type==='light'){
-      const n=lightingField(host,'Příkon (W, prázdné = odhad)',a.watts,100000),lm=lightingField(host,'Světelný tok (lm, prázdné = odhad)',a.lumens,10000000),angle=lightingField(host,'Úhel vyzařování (°, volitelné)',a.beamAngle,180);
-      const v=lightValues(a,lightingSettings.eff),hint=document.createElement('p');hint.className='muted';hint.textContent=(v.lm===null?'?':fmt(v.lm)+(v.lmEstimated?' (odhad)':''))+' lm · '+(v.w===null?'?':fmt(v.w)+(v.wEstimated?' (odhad)':''))+' W'+(v.lm!==null&&v.w!==null?' · '+fmt(v.lm/v.w)+' lm/W':'');host.append(hint);
-      editorButton(host,'Uložit svítidlo',()=>{try{const power=optionalNumber(n,100000),flux=optionalNumber(lm,10000000),beam=optionalNumber(angle,180);recordChange();a.watts=power;a.lumens=flux;a.beamAngle=beam;render();selectObject(a.id,side)}catch(e){message(e.message)}});
-    }
-    if(a.type==='socket2'){
-      const l=document.createElement('label');l.textContent='Provedení dvojzásuvky';const sel=document.createElement('select');
-      for(const [v,t] of [[1,'1 společný strojek'],[2,'2 samostatné strojky']]){const op=document.createElement('option');op.value=v;op.textContent=t;sel.append(op)}sel.value=String(socketOutlets(a));l.append(sel);host.append(l);
-      editorButton(host,'Uložit provedení',()=>{const v=Number(sel.value),next=items.map(x=>x.id===a.id?{...x,mechanisms:v}:x);if(CircuitEngine.validate(circuits,next)||next.some(t=>t.type==='route'&&t.circuit===true&&circuitStats(t.points,next).outlets>10)){message('Změna by překročila limit 10 vývodů.');return}recordChange();a.mechanisms=v;render();selectObject(a.id,side)});
-    }
   }else if(a.type==='route'){
     const issues=routeIssues(a);if(issues.length){const warning=document.createElement('p');warning.className='warn';warning.textContent='Trasa k ověření: '+issues.join('; ')+'. Původní kabel zůstal zachován.';host.append(warning);editorButton(host,'Potvrdit kontrolu trasy',()=>{const cs=circuits.map(c=>({...c,pointIds:[...c.pointIds],applianceIds:[...c.applianceIds]}));const candidate={...a};delete candidate.topologyReview;const list=items.map(x=>x.id===a.id?candidate:x);const problem=CircuitEngine.validate(cs,list)||circuitProblem(candidate.points,list,candidate.id,true);if(problem){message('Trasa stále neodpovídá schématu: '+problem);return;}recordChange();a.topologyReview={version:1,electrical:TopologyEngine.routeKey(a,items,circuits,loadSettings,lightingSettings.eff),legacy:false};render();selectObject(a.id);});}
 
@@ -757,10 +747,23 @@ function buildObjectEditor(host,a,side,popup=false){
     const seg=segments([a]).find(s=>s.side===(side??0));
     if(seg){const p=document.createElement('p');p.textContent='Délka: '+fmt(Math.round(dist(seg.a,seg.b)*10))+' mm';host.append(p)}
   }
+    if(a.type==='light'){
+      const n=lightingField(host,'Příkon (W, prázdné = odhad)',a.watts,100000),lm=lightingField(host,'Světelný tok (lm, prázdné = odhad)',a.lumens,10000000),angle=lightingField(host,'Úhel vyzařování (°, volitelné)',a.beamAngle,180);
+      const v=lightValues(a,lightingSettings.eff),hint=document.createElement('p');hint.className='muted';hint.textContent=(v.lm===null?'?':fmt(v.lm)+(v.lmEstimated?' (odhad)':''))+' lm · '+(v.w===null?'?':fmt(v.w)+(v.wEstimated?' (odhad)':''))+' W'+(v.lm!==null&&v.w!==null?' · '+fmt(v.lm/v.w)+' lm/W':'');host.append(hint);
+      editorButton(host,'Uložit svítidlo',()=>{try{const power=optionalNumber(n,100000),flux=optionalNumber(lm,10000000),beam=optionalNumber(angle,180);recordChange();a.watts=power;a.lumens=flux;a.beamAngle=beam;render();selectObject(a.id,side)}catch(e){message(e.message)}});
+    }
+    if(a.type==='socket2'){
+      const l=document.createElement('label');l.textContent='Provedení dvojzásuvky';const sel=document.createElement('select');sel.setAttribute('aria-label','Provedení dvojzásuvky');
+      for(const [v,t] of [[1,'1 společný strojek'],[2,'2 samostatné strojky']]){const op=document.createElement('option');op.value=v;op.textContent=t;sel.append(op)}sel.value=String(socketOutlets(a));l.append(sel);host.append(l);
+      editorButton(host,'Uložit provedení',()=>{const v=Number(sel.value),next=items.map(x=>x.id===a.id?{...x,mechanisms:v}:x);if(CircuitEngine.validate(circuits,next)||next.some(t=>t.type==='route'&&t.circuit===true&&circuitStats(t.points,next).outlets>10)){message('Změna by překročila limit 10 vývodů.');return}recordChange();a.mechanisms=v;render();selectObject(a.id,side)});
+    }
+
   if(symbolTypes.includes(a.type)||a.type==='appliance'||a.type==='name')roomAssignment(host,a);
   if(a.type==='name'){const r=projectRooms().rooms.find(r=>r.id===a.roomId);if(r)editorButton(host,'Upravit místnost',()=>editRoom(r));}
   if(a.type==='appliance')buildApplianceEditor(host,a);
   if(typeof schemaForItem==='function'&&!architectural(a)){const c=schemaForItem(a);if(c)editorButton(host,'Zobrazit ve schématu',()=>openSchemaCircuit(c.id));if(symbolTypes.includes(a.type)||a.type==='appliance')editorButton(host,'Najít v soupisu Zakázka',()=>findInventoryItem(a.id));}
+  if(!architectural(a))renderObjectLinks(host,a);
+  if(EstimateEngine.installTypes.includes(a.type))renderPointProcurement(host,a);
   if(a.type==='route'&&a.circuit)buildGroupEditor(host,'r:'+CircuitEngine.routePlanId(a));
   if(['socket','socket2','socket3','socket400','outlet','panel'].includes(a.type))buildLoadNavigation(host,a);
   editorButton(host,'Odstranit',()=>{
@@ -770,7 +773,7 @@ function buildObjectEditor(host,a,side,popup=false){
   if(popup)editorButton(host,'Zavřít',()=>{$('contextEditor').hidden=true});
 }
 function selectObject(id,side=null,e=null){
-  const a=items.find(a=>a.id===id);if(!a)return;if(!['plan','electric','routes'].includes(workflowStep))showWorkflow(a.type==='route'?'routes':architectural(a)?'plan':'electric');if(a.type==='route')$(routeFilter[routeCategory(a)]).checked=true;else if(a.type==='appliance')$('showAppliances').checked=true;else if(symbolTypes.includes(a.type))$('showElements').checked=true;
+  const a=items.find(a=>a.id===id);if(!a)return;if(!['plan','routes'].includes(workflowStep))showWorkflow(a.type==='route'?'routes':'plan');if(a.type==='route')$(routeFilter[routeCategory(a)]).checked=true;else if(a.type==='appliance')$('showAppliances').checked=true;else if(symbolTypes.includes(a.type))$('showElements').checked=true;
   if(['door','window'].includes(a.type)){clearSelection();showOpening(id,e);return}
   setTool('select');clearSelection();selectedId=id;selectedSide=side;render();
   $('selectionPanel').hidden=false;buildObjectEditor($('selectionEditor'),a,side);
@@ -790,7 +793,7 @@ function chooseTool(t){
  pending=[];draftRedo=[];switchPlan=null;
  if(['door','window'].includes(t))setTool(t);else if(t==='switch6')setTool(t);else if(t==='appliance')openApplianceWizard();else setTool(t);
 }
-function resetImage(){if(!source)return;estimateSettings=EstimateEngine.defaults();loadSettings={...LoadEngine.defaults(),socketReserveMode:'known'};syncLoadSettings();lightingSettings=defaultLighting();syncLightingSettings();manual=false;let c=document.createElement('canvas'),ctx=c.getContext('2d');let swap=angle%180!==0;c.width=swap?source.height:source.width;c.height=swap?source.width:source.height;ctx.translate(c.width/2,c.height/2);ctx.rotate(angle*Math.PI/180);ctx.drawImage(source,-source.width/2,-source.height/2);w=c.width;h=c.height;img=c.toDataURL('image/png');drawBackground();items=[];topologyState=TopologyEngine.empty();unplacedId=null;roomState=RoomEngine.empty();roomCache=null;circuits=[];pending=[];meters=null;calibration=null;dimensionOffsets=Object.create(null);hiddenDimensions=new Set();resetHistory();setTool('scale')}
+function resetImage(){if(!source)return;estimateSettings=EstimateEngine.defaults();loadSettings={...LoadEngine.defaults(),mainA:null,socketReserveMode:'known'};syncLoadSettings();lightingSettings=defaultLighting();syncLightingSettings();manual=false;let c=document.createElement('canvas'),ctx=c.getContext('2d');let swap=angle%180!==0;c.width=swap?source.height:source.width;c.height=swap?source.width:source.height;ctx.translate(c.width/2,c.height/2);ctx.rotate(angle*Math.PI/180);ctx.drawImage(source,-source.width/2,-source.height/2);w=c.width;h=c.height;img=c.toDataURL('image/png');drawBackground();items=[];topologyState=TopologyEngine.empty();unplacedId=null;roomState=RoomEngine.empty();roomCache=null;circuits=[];pending=[];meters=null;calibration=null;dimensionOffsets=Object.create(null);hiddenDimensions=new Set();resetHistory();setTool('scale')}
 $('file').onchange=e=>{let f=e.target.files[0];e.target.value='';if(!f)return;let url=URL.createObjectURL(f),i=new Image();i.onload=()=>{if((manual||items.length||meters||pending.length)&&!confirm('Nahradit podklad a smazat dosavadní prvky?')){URL.revokeObjectURL(url);return}source=i;angle=0;resetImage();URL.revokeObjectURL(url)};i.onerror=()=>{message('Obrázek se nepodařilo načíst.');URL.revokeObjectURL(url)};i.src=url};$('rotate').onclick=()=>{if(!source)return;if((items.length||meters)&&!confirm('Otočením se smažou prvky a měřítko. Pokračovat?'))return;angle=(angle+90)%360;resetImage()};document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>chooseTool(b.dataset.tool));
 
 function clampViewport(v,width=w,height=h){
@@ -1699,15 +1702,16 @@ function initLoadUI(){
  field('earthing','Síť',['unknown','TN-C','TN-S','TN-C-S','TT','IT'].map(x=>[x,x==='unknown'?'Neurčeno':x]));
  field('socketReserveMode','Zátěž volných zásuvek',[['known','Pouze zadané spotřebiče'],['reserve','Včetně rezervy zásuvek']]);
  field('demandFactor','Současnost známých zátěží (%)');loadFields.demandFactor.min=0;loadFields.demandFactor.max=100;field('freeSocketW','Min. odhad zásuvkového okruhu (W)');field('scenario','Scénář',[['all','Vše současně'],['cooking','Vaření'],['laundry','Praní'],['heating','Vytápění']]);
+ field('phaseOptimization','Rozdělení fází',[['selected','Podle zvoleného scénáře'],['shared','Společně pro plný provoz a všechny scénáře']]);
  field('scenarioNote','Odůvodnění současnosti (provoz, zdroj, omezení)',null,'text');loadFields.scenarioNote.maxLength=1000;
  const l=document.createElement('label'),check=document.createElement('input');check.type='checkbox';l.append(check);const text=document.createElement('span');text.textContent=' Stávající přívod ověřen uživatelem';l.append(text);basic.append(l);loadFields.confirmed=check;
  $('openLoadBalance').onclick=()=>{syncLoadSettings();$('loadStatus').textContent='';$('loadDialog').showModal();updateLoadReport()};
  $('closeLoadBalance').onclick=()=>$('loadDialog').close();
- $('applyLoadSettings').onclick=()=>{const v={...loadSettings};for(const k of ['phaseCount','ln','ll','mainA','freeSocketW'])v[k]=String(loadFields[k].value).trim()===''?(k==='mainA'?null:NaN):Number(loadFields[k].value);for(const k of ['earthing','scenario','socketReserveMode'])v[k]=loadFields[k].value;v.scenarioNote=loadFields.scenarioNote.value.trim();v.confirmed=loadFields.confirmed.checked;v.demandFactor=String(loadFields.demandFactor.value).trim()===''?NaN:Number(loadFields.demandFactor.value)/100;if(!LoadEngine.validSettings(v)){$('loadStatus').textContent='Neplatné hodnoty. Současnost musí být 0 až 100 %.';return}recordChange();loadSettings=v;$('loadStatus').textContent='';render()};
+ $('applyLoadSettings').onclick=()=>{const v={...loadSettings};for(const k of ['phaseCount','ln','ll','mainA','freeSocketW'])v[k]=String(loadFields[k].value).trim()===''?(k==='mainA'?null:NaN):Number(loadFields[k].value);for(const k of ['earthing','scenario','socketReserveMode','phaseOptimization'])v[k]=loadFields[k].value;v.scenarioNote=loadFields.scenarioNote.value.trim();v.confirmed=loadFields.confirmed.checked;v.demandFactor=String(loadFields.demandFactor.value).trim()===''?NaN:Number(loadFields.demandFactor.value)/100;if(!LoadEngine.validSettings(v)){$('loadStatus').textContent='Neplatné hodnoty. Současnost musí být 0 až 100 %.';return}recordChange();loadSettings=v;$('loadStatus').textContent='';render()};
  $('exportLoadContract').onclick=()=>{const o=getLoadBalance();o.audit=LoadEngine.audit(items,o);const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:'application/json'}));a.href=url;a.download='elektroplan-bilance.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
  syncLoadSettings();
 }
-function syncLoadSettings(){for(const [k,n] of Object.entries(loadFields)){if(k==='confirmed')n.checked=loadSettings[k];else n.value=String(k==='demandFactor'?(loadSettings[k]??1)*100:(loadSettings[k]??(k==='socketReserveMode'?'reserve':'')))}}
+function syncLoadSettings(){for(const [k,n] of Object.entries(loadFields)){if(k==='confirmed')n.checked=loadSettings[k];else n.value=String(k==='demandFactor'?(loadSettings[k]??1)*100:(loadSettings[k]??(k==='socketReserveMode'?'reserve':k==='phaseOptimization'?'selected':'')))}}
 
 function connectionRoomResolver(result,segs,list){
  return {roomOf:a=>a&&!a.roomConflict&&roomState.rooms.some(r=>r.active&&r.id===a.roomId)?a.roomId:null,name:id=>id==null?'Nezařazeno':roomTitle(id),hasRooms:!!result?.rooms?.length};
@@ -1774,6 +1778,7 @@ function renderLoadAudit(parent,b,interactive=false){
   add(cell,'p',evidence,'loadMuted');
   add(tr,'td',row.reserve?'minimum okruhu':row.factor==null?'?':fmt(row.factor*100)+' %');add(tr,'td',row.reserve?'samostatně ve scénáři':amps(row.fullA));add(tr,'td',amps(row.scenarioA));
  }
+ if(s.phaseOptimization==='shared')add(root,'p','Společný návrh fází optimalizuje plný provoz bez snížení a všechny tři uživatelské scénáře. Ruční fixace zůstávají. Nejde o potvrzení skutečného zapojení.');
  add(root,'p','Srovnání scénářů používá stejné fáze jako zvolený scénář. Změna scénáře může nabídnout jiné rozdělení; skutečné fáze je nutné potvrdit nebo ručně fixovat.');
  const comparison=table(root,['Scénář','Známé zátěže','Rezerva zásuvek','Celkem / limit přívodu']);
  for(const row of audit.scenarios){const tr=add(comparison,'tr');tr.dataset.scenario=row.scenario;add(tr,'td',({all:'Vše současně',cooking:'Vaření',laundry:'Praní',heating:'Vytápění'})[row.scenario]);add(tr,'td',amps(row.knownA));add(tr,'td',amps(row.reserveA));add(tr,'td',amps(row.phaseA)+(row.incomplete?' · neúplné údaje':'')+' · '+(s.mainA==null?'limit neznámý':row.overload?'nad limitem':'dílčí součet pod limitem'));}
@@ -1863,6 +1868,7 @@ function validProject(o){
   for(const a of o.prvky){
     if(!a||!Number.isSafeInteger(a.id)||a.id<1||ids.has(a.id)||(!Object.hasOwn(labels,a.type)||['select','erase','dimMove'].includes(a.type)))throw Error('Neplatný nebo duplicitní prvek.');
     ids.add(a.id);
+    if(!EstimateEngine.validPointSpec(a))throw Error('Neplatné provedení nebo stav montážního bodu.');
     if(a.topologyReview!==undefined&&(o.verze<16||a.type!=='route'||!a.circuit||!TopologyEngine.validReview(a.topologyReview)))throw Error('Neplatná revize trasy.');
     if(a.panelDesign!==undefined&&(a.type!=='panel'||!PanelEngine.valid(a.panelDesign)))throw Error('Neplatná konfigurace rozvaděče.');
     if(a.type==='appliance'&&(o.verze<14||!LoadEngine.validAppliance(a)))throw Error('Neplatný spotřebič.');
@@ -1913,7 +1919,7 @@ function validProject(o){
   for(const a of o.prvky.filter(x=>x.type==='route'&&x.circuit===true)){if(o.verze>=16&&a.topologyReview)continue;if(o.verze<9||circuitProblem(a.points,o.prvky,a.id,true)||circuitStats(a.points,o.prvky).kind!==a.kind)throw Error('Neplatný elektrický okruh.');}
   const cs=o.verze>=15?o.okruhy:CircuitEngine.migrate(o.prvky),problem=CircuitEngine.validate(cs,o.prvky);if(problem)throw Error(problem);o.okruhy=cs;
   if(o.roomState!==undefined?!RoomEngine.valid(o.roomState,o.prvky):o.prvky.some(a=>a.roomId!=null||a.roomMode!==undefined||a.roomConflict!==undefined))throw Error('Neplatné místnosti nebo jejich vazby.');
-  if(o.verze<16){o.topologyState=TopologyEngine.empty();TopologyEngine.initRoutes(o.prvky,cs,o.loadSettings||LoadEngine.defaults(),o.lightingSettings?.eff??100,true);}
+  if(o.verze<16){o.topologyState=TopologyEngine.empty();TopologyEngine.initRoutes(o.prvky,cs,o.loadSettings||{...LoadEngine.defaults(),mainA:null},o.lightingSettings?.eff??100,true);}
   return o;
 }
 
@@ -1924,7 +1930,7 @@ async function projectImage(o){
  return {drawing,i};
 }
 function applyProject(o,i,drawing){
-    clearSelection();estimateSettings=o.estimateSettings||EstimateEngine.defaults();manual=drawing;source=i;angle=0;img=o.podklad;w=o.rozmery.sirka;h=o.rozmery.vyska;meters=o.meritko;calibration=o.kalibrace;roomState=o.roomState||RoomEngine.empty();roomCache=null;topologyState=o.topologyState||TopologyEngine.empty();unplacedId=null;items=o.prvky;circuits=o.okruhy||CircuitEngine.migrate(items);loadSettings=o.loadSettings||LoadEngine.defaults();syncLoadSettings();lightingSettings=o.lightingSettings||defaultLighting();syncLightingSettings();seq=[...items,...circuits].reduce((m,a)=>Math.max(m,a.id),o.posledniId??0);
+    clearSelection();estimateSettings=o.estimateSettings||EstimateEngine.defaults();manual=drawing;source=i;angle=0;img=o.podklad;w=o.rozmery.sirka;h=o.rozmery.vyska;meters=o.meritko;calibration=o.kalibrace;roomState=o.roomState||RoomEngine.empty();roomCache=null;topologyState=o.topologyState||TopologyEngine.empty();unplacedId=null;items=o.prvky;circuits=o.okruhy||CircuitEngine.migrate(items);loadSettings=o.loadSettings||{...LoadEngine.defaults(),mainA:null};syncLoadSettings();lightingSettings=o.lightingSettings||defaultLighting();syncLightingSettings();seq=[...items,...circuits].reduce((m,a)=>Math.max(m,a.id),o.posledniId??0);
     $('reserve').value=o.rezerva;$('autoDimensions').checked=o.zobrazeni?.koty!==false;$('showAreas').checked=o.zobrazeni?.plochy!==false;$('snapNodes').checked=o.zobrazeni?.body!==false;$('showGuides').checked=o.zobrazeni?.voditka!==false;$('allDimensions').checked=o.zobrazeni?.vsechnyKoty!==false;$('doorDimensions').checked=(o.zobrazeni?.kotyDveri??o.zobrazeni?.kotyOtvoru)!==false;$('windowDimensions').checked=(o.zobrazeni?.kotyOken??o.zobrazeni?.kotyOtvoru)!==false;$('manualDimensions').checked=o.zobrazeni?.rucniKoty!==false;$('showElements').checked=o.zobrazeni?.elektro!==false;$('showAppliances').checked=(o.zobrazeni?.spotrebice??o.zobrazeni?.elektro)!==false;$('showMarkings').checked=o.zobrazeni?.oznaceni===true;$('separateRoutes').checked=o.zobrazeni?.soubehy!==false;$('showLighting').checked=o.zobrazeni?.svetelne!==false;$('showSockets').checked=o.zobrazeni?.zasuvkove!==false;$('showData').checked=o.zobrazeni?.datove!==false;$('showOther').checked=o.zobrazeni?.ostatni!==false;$('showGaps').checked=o.zobrazeni?.mezery!==false;dimensionOffsets=Object.assign(Object.create(null),o.zobrazeni?.posunyKot||{});hiddenDimensions=new Set(o.zobrazeni?.skryteKoty||[]);const step=String(o.zobrazeni?.krok??10);$('snap').value=[...$('snap').options].some(x=>x.value===step)?step:'10';if(calibration)$('known').value=calibration.mm;
     resetHistory();drawBackground();if(manual){$('blankWidth').value=Math.round(w*10);$('blankHeight').value=Math.round(h*10)}
     if(!manual&&!meters)setTool('scale');else{showWorkflow(items.some(a=>a.type==='route')?'routes':items.some(a=>symbolTypes.includes(a.type))?'electric':'plan');setTool('select')}

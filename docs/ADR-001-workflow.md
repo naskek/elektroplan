@@ -109,3 +109,17 @@ JSON zůstává v16, původní v1–v16 bez `panelDesign` nevyžadují nové vst
 `loadSettings.socketReserveMode` je volitelné `known` / `reserve`. Absence v původním souboru znamená původní rezervní model; nové prázdné projekty používají `known`. V `known` nejsou přidány fiktivní watty, volné zdířky ale vytvoří missing diagnostiku a zablokují potvrzení dostatečnosti přívodu/kandidáta. Přepnutí nemění okruhy ani fixace. Existující `freeSocketW` zůstává pro volitelný rezervní scénář, který se počítá jednou na okruh.
 
 Rozsah zdrojů, zbývající odborné podmínky a licence: [ISSUE-3-NORMS.md](ISSUE-3-NORMS.md). Úplné #3, #10 a #11 nejsou tímto uzavřeny.
+
+
+## Dokončení návazností pracovního scénáře (1. 12. 2026)
+
+Projekt zůstává v16. Volitelná pole jsou validována před importem a automaticky sdílena JSON / IndexedDB / undo/redo:
+
+- `loadSettings.phaseOptimization`: `selected` (dosavadní chování při absenci) nebo `shared`. Společný optimalizační vektor obsahuje plný provoz bez současnostního snížení a tři zadané scénáře. Výstupní proudy zůstávají proudy zvoleného scénáře; automatický návrh není skutečné zapojení.
+- `estimateSettings.manualRows`: pole stabilních ID, kategorií Materiál/Práce, názvů, jednotek, nullable množství a poznámek. Ceny mají klíč `manual:<id>` v původním slovníku cen. `adjustments` jsou samostatné opravy `qty`, `excluded` a `note` podle stálého klíče položky. Výchozí množství se nepoškodí; osiřelé opravy zůstanou viditelné pro kontrolu.
+- Montážní bod může mít `procurementState` new/existing/remove a `fitting` s počty boxes/frames/posts a frameId. Bez polí zůstává původní nové vybavení a odhad krabic; neznámé rámečky jsou neznámý rozsah. Shodné frameId tvoří jeden rámeček; rozporný počet je neznámý. Údaje o nákupu nemění elektrickou revizi ani trasy. Demontážní práce se přidávají ručně.
+- Přístroj může mít `product`: manufacturer=Noark, model, code, url (KV Elektro), technicalUrl (Noark/KV Elektro), date. Odkaz a identita samy nepřepisují technické parametry ani nepotvrzují jejich soulad.
+
+Odvozená položka výkazu obsahuje zdroje podle stabilních ID, autoQty, konečné qty a příznaky manual/adjusted/excluded. UI, CSV a tisk čtou stejný výsledek; filtry neomezují tisk/CSV. Starší aplikace tato volitelná pole neznají a mohou je při opětovném uložení odstranit.
+
+Volitelný `panelDesign.supply` ukládá dostupné fázové vodiče (jednu z L1/L2/L3 nebo všechny tři), nullable limit hlavního jističe linky, síť a uživatelské potvrzení. PanelEngine porovnává živé členství a známé plné proudy s touto linkou, ne s limitem jiného rozvaděče. Kabel, Zs/Ik a nadřazená ochrana zůstávají v dosavadní samostatné `network`. Napětí jsou ze společného modelu; odlišná napětí / nezávislé sítě vyžadují samostatný odborný výpočet. Bez pole není samostatný přívod potvrzen.

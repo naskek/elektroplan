@@ -2,7 +2,17 @@
 
 Jednoduchý nástroj pro předběžné výkazy elektroinstalačního materiálu a rozpočty bytových elektroinstalací.
 
-## Aktuální verze 0.5.4 – stav připojení a původ fází
+## Aktuální verze 0.5.4 – pracovní scénář zakázky
+
+Zakázka podporuje hledání a filtry, zdrojové objekty s přechodem na plán/okruh/přístroj, ruční položky, opravy množství s důvodem a vyloučení z mezisoučtu. Automatická množství zůstávají dohledatelná. Ceny a zdroje KV Elektro se při přepočtu zachovávají; tisk i CSV obsahují celý výkaz bez ohledu na obrazový filtr. Nákupní množství se automaticky nezaokrouhlují na balení.
+
+Vlastnosti bodu oddělují nové, stávající a demontované vybavení. Stávající a demontované body zůstávají v elektrickém modelu a soupisu, ale nejsou automaticky novým nákupem ani novou montáží. Počty krabic, rámečků a pozic lze zadat; společný rámeček má vlastní uživatelské ID a počítá se jednou. Neznámé nebo rozporné provedení se nepřevádí na přesný počet. Bez zadání krabic je původní odhad jedné na mechanismus výslovně neúplný.
+
+Bilance nabízí volbu společného návrhu fází pro plný provoz bez snížení a všechny tři uživatelské scénáře. Respektuje společné okruhy, vícefázové větve a fixace. U malých úloh hledá všechny kombinace, u větších jde o deterministickou heuristiku, nikoli důkaz globálního optima. Koeficienty ani skutečné připojení sama nepotvrzuje. Nové projekty mají neznámý hlavní jistič.
+
+Konstruktor ukládá volitelný konkrétní výrobek Noark s kódem, odkazem KV Elektro, technickým podkladem a datem. Identifikace výrobku nedoplňuje automaticky jeho elektrické parametry, cenu ani ověření ochrany. Technické podklady: [Noark](https://www.noark.eu/cz/technicka_dokumentace); ceny se zadávají s dokladem z [KV Elektro](https://www.kvelektro.cz/). Plné texty ČSN a odborná verifikace zůstávají nutné pro dokončení normového výběru. Tento inkrement nemění číslo verze ani nevyhlašuje release.
+
+## Stav připojení a původ fází
 
 Rozpis zatížení u každého spotřebiče rozlišuje chybějící či neplatnou vazbu a uživatelem vybraný bod. Uvádí původ příkonu (šablona, odhad nebo uživatelský štítkový údaj) a zda fáze pocházejí z automatického návrhu, ruční fixace okruhu/bodu/spotřebiče, nebo zůstávají neurčené kvůli konfliktu či nedostatku fází. Ruční fixace ani vybraný bod nejsou ověřením skutečné instalace, jištění nebo N/PE.
 
@@ -26,7 +36,7 @@ Tento inkrement nepřidává normová pravidla ani konečný výběr ochran. Kon
 
 U částečné trasy se známé metry zachovají jako **mezisoučet + ?**, chybějící část nezmizí. Tři kabely na společných 5 m tvoří 15 m kabelu a 5 m geometrické trasy; tato délka není automaticky potvrzenou drážkou. Staré trasy k ověření zůstávají výslovně neúplné.
 
-U materiálu lze rozbalit **Cena z KV Elektro** a zadat odkaz na konkrétní výrobek, datum, jednotkovou cenu za 1 m / ks a režim DPH. Zdroj se uchová při přepočtu, v JSON, autosave, undo/redo, CSV a tisku. Cena se nestahuje automaticky a není tvrzena jako aktuální nabídka prodejce. DPH ani balení se nepřepočítávají; pro společný mezisoučet musí mít ceny stejný daňový základ. Přímá změna ceny odstraní původní označení zdroje, aby ruční cena nebyla vydávána za původní nabídku KV Elektro.
+U materiálu lze rozbalit **Cena z KV Elektro** a zadat odkaz na konkrétní výrobek, datum, jednotkovou cenu za 1 m / ks a režim DPH. Zdroj se uchová při přepočtu, v JSON, autosave, undo/redo, CSV a tisku. Souhrn přístrojů ukazuje počty za všechny rozvaděče podle zadaných technických parametrů a původ každého přístroje. Samostatné ceny a úpravy zůstávají u zdrojových řádků. Cena se nestahuje automaticky a není tvrzena jako aktuální nabídka prodejce. DPH ani balení se nepřepočítávají; pro společný mezisoučet musí mít ceny stejný daňový základ. Přímá změna ceny odstraní původní označení zdroje, aby ruční cena nebyla vydávána za původní nabídku KV Elektro.
 
 JSON zůstává **v16**; `estimateSettings.priceSources` je volitelná mapa podle stálých klíčů položek (`url`, `date`, `vat`, `unit`). Staré projekty ani ručně zadané ceny nejsou doplňovány fiktivním zdrojem. Starší aplikace tato metadata nezná; pro jejich zachování používejte 0.5.2+.
 
@@ -243,7 +253,7 @@ Fáze se přiřazují celému okruhu. Pevné fáze spotřebičů i okruhů mají
 
 **Export podkladů pro rozvaděč (JSON)**: kontrakt verze 1 obsahuje nastavení přívodu, metodu a typ optimalizace, phaseA, reserveA, imbalanceA, installedW, designW, groups a diagnostics. Skupiny obsahují odvozené ID (r:ID trasy, p:ID nezařazeného bodu, a:ID nepřipojeného spotřebiče), routeId, panelId, pointIds, applianceIds, druh, kabel, délku, jednotlivé zátěže, přiřazené fáze, proudy, příkony, neúplnost a diagnostiku. Indexy fází jsou 0–2 (L1–L3). Není to návrh rozvaděče ani doklad souladu s ČSN.
 
-Projektový formát 14 ukládá prvky a loadSettings; staré formáty 1–13 se nadále načítají, osvětlení zůstává zachováno. Výpočty se odvozují ze vstupů a nepřepisují ruční fixace. Automatický návrh instalačních zón, fázorový součet, kontrola N, dimenzování kabelů a jištění, ověření skutečné topologie rozvětvených okruhů a návrh rozvaděče nejsou součástí implementace. Fáze se optimalizují pro aktuální scénář, ne současně pro všechny scénáře. Samostatné přívody více rozvaděčů zatím nejsou modelovány.
+Projektový formát 14 ukládá prvky a loadSettings; staré formáty 1–13 se nadále načítají, osvětlení zůstává zachováno. Výpočty se odvozují ze vstupů a nepřepisují ruční fixace. Automatický návrh instalačních zón, fázorový součet, kontrola N, dimenzování kabelů a jištění, ověření skutečné topologie rozvětvených okruhů a návrh rozvaděče nejsou součástí implementace. Tento popis platil pro formát 14. Současný model navíc podporuje společné rozdělení fází pro scénáře a samostatné parametry přívodu rozvaděče.
 
 Testy: `node tests/load-engine.test.cjs`. Integrační kontrola inicializace, vložení spotřebiče, vazby na vývod, pravoúhlého okruhu, validace projektu a undo proběhla v simulovaném DOM; plnohodnotná zkouška v prohlížeči zbývá.
 

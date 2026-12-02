@@ -22,6 +22,8 @@ const InventoryEngine=(()=>{
    if(a.type==='light')detail=watts==null?'Příkon neznámý':watts+' W';
    if(a.type==='socket2')detail='2 zásuvková místa · '+(a.mechanisms??2)+' strojky';
    if(a.type==='socket3')detail='3 zásuvková místa';
+   if(a.procurementState)detail+=' · '+({new:'Nový bod',existing:'Stávající – bez nákupu',remove:'Demontáž – bez nákupu'})[a.procurementState];
+   if(a.fitting)detail+=' · krabice '+(a.fitting.boxes??'?')+' · rámečky '+(a.fitting.frames??'?')+' · pozice '+(a.fitting.posts??'?')+(a.fitting.frameId?' · společný rámeček '+a.fitting.frameId:'');
    const entry={id:a.id,mark:markOf(a),name:a.type==='appliance'?(a.name||labelOf(a)):labelOf(a),category,detail,circuits:[...(membership.get(a.id)||[])]};
    groups.get(key).entries.push(entry);byId.set(a.id,entry);
   }

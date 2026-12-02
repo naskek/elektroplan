@@ -3,6 +3,21 @@ let schemaCircuitId=null, inventoryFocusId=null;
 function resetSchemaSelection(){schemaCircuitId=null;inventoryFocusId=null;}
 function schemaMembers(c){return TopologyEngine.members(c,items)}
 function schemaForItem(a){return circuits.find(c=>c.panelId===a.id||schemaMembers(c).some(x=>x.id===a.id)||(a.type==='route'&&CircuitEngine.routePlanId(a)===c.id));}
+function renderObjectLinks(host,a){
+ const cs=circuits.filter(c=>c.panelId===a.id||schemaMembers(c).some(x=>x.id===a.id)||a.type==='route'&&CircuitEngine.routePlanId(a)===c.id);
+ const d=eDetails(host,'Elektrické vazby a trasy');d.className='objectLinks';
+ if(!cs.length)eText(d,'p','Okruh zatím neurčen. Přidejte prvek do schématu.');
+ for(const c of cs){
+  editorButton(d,'Okruh '+CircuitEngine.mark(c),()=>openSchemaCircuit(c.id));
+  const routes=CircuitEngine.coverage(c,items).routes;
+  if(!routes.length)eText(d,'p',CircuitEngine.mark(c)+': fyzická trasa zatím chybí; délka je neznámá.');
+  for(const r of routes)editorButton(d,'Trasa '+elementMark(r),()=>billObject(r.id));
+  const p=items.find(p=>p.id===c.panelId),protection=p?.panelDesign?.devices.find(x=>x.selected&&['MCB','RCBO'].includes(x.type)&&x.circuitIds.includes(c.id));
+  if(p)editorButton(d,'Rozvaděč '+elementMark(p)+(protection?' / '+PanelEngine.mark(protection):' / ochrana neurčena'),()=>{openPanel(p.id);if(protection)panelFocusDevice(protection.id);});else eText(d,'p','Rozvaděč neurčen.');
+ }
+ for(const linked of items.filter(x=>x.type==='appliance'&&x.connectionPointId===a.id))editorButton(d,'Připojený spotřebič '+elementMark(linked),()=>billObject(linked.id));
+ if(a.type==='appliance'&&a.connectionPointId!=null){const p=items.find(p=>p.id===a.connectionPointId);if(p)editorButton(d,'Bod '+elementMark(p),()=>billObject(p.id));else eText(d,'p','Připojovací bod byl odstraněn.');}
+}
 function openSchemaCircuit(id){
  navigateWorkflow('calc');if(workflowStep!=='calc')return;
  schemaCircuitId=id;render();
