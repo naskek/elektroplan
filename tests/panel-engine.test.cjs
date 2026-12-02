@@ -27,7 +27,7 @@ test('RCD poles cover the union of group phases, not just each circuit individua
 test('mixed neutrals fail and preserve the manual assignment',()=>{const f=fixture();f.v.lines[10]={neutralBar:'N-X'};f.v.lines[12]={neutralBar:'N-X'};const before=json(f.v);assert.ok(rule(evaluate(f),'neutral.mixed').length===2);assert.equal(json(f.v),before);});
 test('TN-C, unseparated PEN and switching PEN fail and cannot enter bill',()=>{for(const mode of ['TN-C','TN-C-S']){const f=fixture();f.b.settings.earthing=mode;f.v.network.penSeparated=false;const m=evaluate(f);assert.equal(rule(m,'network')[0].status,'fail');assert.equal(m.billDevices.length,0);}const f=fixture();dev(f,'main').switchesPen=true;assert.ok(rule(evaluate(f),'pen.switch').some(r=>r.status==='fail'));assert.equal(evaluate(f).billDevices.length,0);});
 test('engineering current ordering rejects overload, corrected Iz and insufficient breaking capacity',()=>{const f=fixture(),d=dev(f,'circuit:13');d.rating=10;assert.equal(rule(evaluate(f),'ib-in-iz').find(r=>r.circuitId===13).status,'fail');d.rating=20;f.v.lines[13]={iz:16};assert.equal(rule(evaluate(f),'ib-in-iz').find(r=>r.circuitId===13).status,'fail');d.breakingKA=4.5;f.v.network.ikKA=6;assert.equal(rule(evaluate(f),'breaking-capacity').find(r=>r.circuitId===13).status,'fail');});
-test('engineering current ordering boundary can pass only the arithmetic check, never normative verification',()=>{const f=fixture(),d=dev(f,'circuit:13');d.rating=7200/460;f.v.lines[13]={iz:d.rating,izNote:'User verified calculation',installation:'A',grouping:'one',temperature:25};assert.equal(rule(evaluate(f),'ib-in-iz').find(r=>r.circuitId===13).status,'pass');assert.equal(evaluate(f).status,'unknown');assert.equal(rule(evaluate(f),'line.full-verification').find(r=>r.circuitId===13).status,'unknown');});
+test('engineering current ordering boundary can pass only the arithmetic check, never normative verification',()=>{const f=connectedHob(),d=dev(f,'circuit:13');d.rating=7200/460;f.v.lines[13]={iz:d.rating,izNote:'User verified calculation',installation:'A',grouping:'one',temperature:25};assert.equal(rule(evaluate(f),'ib-in-iz').find(r=>r.circuitId===13).status,'pass');assert.equal(evaluate(f).status,'unknown');assert.equal(rule(evaluate(f),'line.full-verification').find(r=>r.circuitId===13).status,'unknown');});
 test('unknown socket loads cannot pass Ib/In/Iz even with an entered cable capacity',()=>{const f=fixture();dev(f,'circuit:10').rating=16;f.v.lines[10]={iz:20,izNote:'calculation',installation:'A',grouping:'one',temperature:25};assert.equal(rule(evaluate(f),'ib-in-iz').find(r=>r.circuitId===10).status,'unknown');});
 test('RCD leakage budgets are entered values, no hidden 0.3 constant; type mismatch is diagnosed',()=>{const f=fixture();f.v.lines[10]={leakMA:7,leakBudgetMA:10,requiredRcdType:'B'};f.v.lines[11]={leakMA:7};dev(f,'rcd:2').rcdType='A';const m=evaluate(f);assert.equal(rule(m,'rcd.leakage').find(r=>r.deviceId==='rcd:2').status,'fail');assert.equal(rule(m,'rcd.type')[0].status,'fail');});
 test('RCD current is compared phase by phase and overload is detected',()=>{const f=fixture();dev(f,'circuit:13').type='MCB';dev(f,'circuit:13').rcdId='rcd:2';dev(f,'rcd:2').rating=10;assert.ok(rule(evaluate(f),'rcd.rating').some(r=>r.status==='fail'));});
@@ -54,4 +54,81 @@ test('quantity summary across panels respects apparatus parameters, exclusions a
  const bill=()=>E.bill([],[],{}, {rows:[],unrouted:0,unique:null},panels,{total:{}},s);
  let result=bill();assert.equal(result.apparatus.length,1);assert.equal(result.apparatus[0].knownQty,3);assert.equal(result.apparatus[0].sources.length,2);assert.equal(result.priced,160);
  delete s.adjustments['panel:1:extra'];s.adjustments['panel:2:main'].qty=null;result=bill();assert.equal(result.apparatus.length,2);assert.equal(result.apparatus[0].unknown,true);assert.equal(result.apparatus[0].knownQty,1);assert.equal(result.priced,40);
+});
+
+function connectedHob(){
+ const f=fixture();f.items.push({id:6,type:'outlet'});const c=f.cs.find(c=>c.id===13);c.pointIds=[6];Object.assign(f.items.find(a=>a.id===5),{connectionPointId:6,source:'nameplate',pf:1,branchW:[3600,3600]});f.b=L.aggregate(f.items,f.b.settings,a=>a.watts??null,()=>null,f.cs);return f;
+}
+function engineeringFixture(){
+ const f=connectedHob(),id=13,d=dev(f,'circuit:13'),c=f.cs.find(c=>c.id===id);
+ d.rating=20;d.breakingKA=6;d.curve='B';f.v.network.upstreamProtection='Předřazený typ X';f.v.network.ikKA=5;
+ f.v.lines[id]={zs:1,maxDisconnectS:.4,installation:'model',grouping:'jedna větev',temperature:25};
+ const l=f.v.lines[id];d.evidence={basis:P.deviceBasis(f.v,d,f.b),source:'Zkušební tabulka konkrétní dvojice',i2:21,tripA:200,tripS:.4,energy:10000,selectKA:5};
+ l.evidence={basis:P.lineBasis(f.v,c,f.b),source:'Zkušební protokol',baseIz:25,tempFactor:.8,groupFactor:1,otherFactor:1,minV:200,i2Limit:21,k:100,area:1,sourceV:230,endV:220};
+ const result=id=>evaluate(f).results.find(r=>r.ruleId===id&&r.circuitId===13);
+ return {f,c,d,l,result};
+}
+test('documented protection checks at equality, worst-case TN loop, corrected Iz, energy and selectivity',()=>{
+ const {f,l,d,result}=engineeringFixture();
+ for(const id of ['ib-in-iz','trip.current','disconnection','short.energy','selectivity.limit','overload.i2'])assert.equal(result(id).status,'pass',id);
+ assert.equal(result('ib-in-iz').inputs.iz,20);assert.equal(result('trip.current').inputs.actual,200);
+ d.evidence.i2=22;d.evidence.energy=10001;d.evidence.selectKA=4.9;l.evidence.tempFactor=.79;
+ for(const id of ['ib-in-iz','short.energy','selectivity.limit','overload.i2'])assert.equal(result(id).status,'fail',id);
+ assert.equal(evaluate(f).billDevices.some(a=>a.id===d.id),false);
+ l.evidence.minA=190;assert.equal(result('trip.current').status,'fail');assert.equal(result('disconnection').status,'unknown');
+});
+test('stale apparatus, changed routes, TT and absent loop never reuse an old disconnection proof',()=>{
+ const {f,c,d,l,result}=engineeringFixture();const saved=json(f.v);
+ const m=P.evaluate(f.p,f.cs,f.b,f.v,{13:[[20,'X',2,.01]]});
+ assert.equal(m.results.find(r=>r.ruleId==='disconnection'&&r.circuitId===13).status,'unknown');assert.equal(json(f.v),saved);
+ d.rating=25;assert.equal(result('overload.i2').status,'unknown');d.rating=20;
+ f.b.settings.earthing='TT';l.evidence.basis=P.lineBasis(f.v,c,f.b);d.evidence.basis=P.deviceBasis(f.v,d,f.b);
+ assert.equal(result('trip.current').status,'unknown');l.evidence.minA=220;assert.equal(result('disconnection').status,'pass');
+ l.evidence.source='';assert.equal(result('disconnection').status,'unknown');
+});
+test('thermal budget counts selected apparatus, other losses, incomplete bounds and enclosure conditions',()=>{
+ const f=fixture();f.v.enclosure={limitW:25,otherW:0,ambient:35,source:'Zkušební skříň',basis:P.enclosureBasis(f.v)};
+ for(const d of f.v.devices)d.evidence={lossW:2,source:'Měřená ztráta',basis:P.deviceBasis(f.v,d,f.b)};
+ const thermal=()=>rule(evaluate(f),'assembly.loss')[0];assert.equal(thermal().status,'pass');assert.equal(thermal().inputs.actual,f.v.devices.length*2);
+ delete f.v.devices[1].evidence;assert.equal(thermal().status,'unknown');f.v.enclosure.limitW=1;assert.equal(thermal().status,'fail');
+ f.v.railWidth=18;assert.equal(thermal().status,'unknown');assert.equal(P.valid(f.v),true);f.v.enclosure.otherW=-1;assert.equal(P.valid(f.v),false);
+});
+test('product previews leave all manual choices unchanged and do not assign conditional RCCB capacity as breaking capacity',()=>{
+ const f=fixture(),before=json(f.v);const q=P.productCandidate(f.p,f.cs,f.b,f.v,'circuit:10','100008',{});assert.ok(q);assert.equal(json(f.v),before);const d=q.design.devices.find(d=>d.id==='circuit:10');assert.equal(d.rating,16);assert.equal(d.evidence.lossW,1.8);assert.ok(P.valid(q.design));
+ const parent=P.productCandidate(f.p,f.cs,f.b,f.v,'rcd:2','108350',{}).design.devices.find(d=>d.id==='rcd:2');assert.equal(parent.breakingKA,null);
+ assert.equal(P.productCandidate(f.p,f.cs,f.b,f.v,'circuit:13','107638',{}),null);
+});
+test('RCCB conditional fault rating requires known backup combination and known upstream rating; PE switching excludes the assembly',()=>{
+ const f=fixture(),r=dev(f,'rcd:2');f.v.network.upstreamProtection='Typ X';f.v.network.upstreamA=25;f.v.network.ikKA=6;f.b.settings.confirmed=true;
+ r.evidence={basis:P.deviceBasis(f.v,r,f.b),source:'Tabulka přesné dvojice',backupA:25,conditionalKA:6};
+ const verdict=id=>rule(evaluate(f),id).find(x=>x.deviceId===r.id).status;
+ assert.equal(verdict('rccb.conditional'),'pass');r.evidence.backupA=20;assert.equal(verdict('rccb.backup'),'fail');assert.equal(verdict('rccb.conditional'),'unknown');
+ r.switchesPE=true;assert.equal(evaluate(f).billDevices.length,0);
+});
+
+test('three-phase Noark preview uses actual supply voltage and all three group phases',()=>{
+ const f=fixture(),a=f.items.find(x=>x.id===5);a.mode='3N';a.phases=[0,1,2];f.b.settings.assignments['r:13']=a.phases;f.b=L.aggregate(f.items,f.b.settings,x=>x.watts??null,()=>null,f.cs);
+ const q=P.productCandidate(f.p,f.cs,f.b,f.v,'circuit:13','111530',{});assert.equal(q.design.devices.find(x=>x.id==='circuit:13').poles,'3P+N');
+ f.b.settings.ll=415;assert.equal(P.productCandidate(f.p,f.cs,f.b,f.v,'circuit:13','111530',{}),null);
+});
+test('SPD coordination, relay links and DC ratings use documented inputs and reject an incompatible apparatus',()=>{
+ const f=fixture(),spd=P.device('manual:1','SPD'),relay=P.device('manual:2','RELAY'),psu=P.device('manual:3','PSU');
+ spd.spdType='T3';relay.contactorId='manual:4';f.v.spd.requiredType='T1';f.v.devices.push(spd,relay,psu);
+ spd.evidence={basis:P.deviceBasis(f.v,spd,f.b),source:'Testovací podklad SPD',uc:100,requiredUc:200,leadM:2,maxLeadM:1};
+ psu.evidence={basis:P.deviceBasis(f.v,psu,f.b),source:'Testovací zdroj',dcV:24,requiredV:12,loadA:4,dutyA:3};
+ let m=evaluate(f);for(const id of ['spd.voltage','spd.leads','spd.type','relay.contactor','dc.voltage','aux.current'])assert.ok(rule(m,id).some(r=>r.status==='fail'),id);
+ f.v.devices.push(P.device('manual:4','CONTACTOR'));assert.equal(rule(evaluate(f),'relay.contactor').length,0);
+});
+
+test('TT test current and touch voltage use the actual differential branch; changing its product invalidates the record',()=>{
+ const f=fixture(),c=f.cs.find(c=>c.id===10),d=dev(f,'rcd:2');d.deltaMA=30;f.b.settings.earthing='TT';f.v.lines[10]={};
+ const e={source:'Zkušební měření',basis:P.lineBasis(f.v,c,f.b),earthOhm:1000,touchLimit:30,rcdTestMA:30,rcdTestS:.2,rcdLimitS:.2};f.v.lines[10].evidence=e;
+ const result=id=>rule(evaluate(f),id).find(r=>r.circuitId===10);
+ assert.equal(result('tt.touch').status,'pass');assert.equal(result('rcd.test').status,'pass');e.earthOhm=1001;assert.equal(result('tt.touch').status,'fail');
+ d.deltaMA=100;assert.equal(result('tt.touch').status,'unknown');assert.equal(result('rcd.test').status,'unknown');
+});
+test('a later manual rating incompatible with the Noark code is kept and excluded from purchasing',()=>{
+ const f=fixture(),v=P.productCandidate(f.p,f.cs,f.b,f.v,'circuit:10','100008',{}).design;
+ const d=v.devices.find(d=>d.id==='circuit:10');d.rating=32;const m=P.evaluate(f.p,f.cs,f.b,v);
+ assert.ok(rule(m,'product.parameters').some(r=>r.deviceId===d.id));assert.equal(m.billDevices.some(x=>x.id===d.id),false);assert.equal(d.rating,32);
 });

@@ -1,6 +1,6 @@
 # Rozvaděč 0.5.0: důkazní základ a otevřené podmínky
 
-Kontrola veřejných oficiálních zdrojů: **30. 11. 2026**. Plný licencovaný text žádné uvedené normy nebyl k dispozici; odborná validace pravidel nebyla provedena. Do repozitáře nejsou kopírovány placené texty, tabulky ani soukromá data. Veřejný katalog potvrzuje metadata, nikoli správnost návrhu podle normy.
+Veřejná metadata ČAS a dvě níže uvedená stanoviska TNK 22 byla zkontrolována 30. 11. a 2. 12. 2026. Plný licencovaný text žádné uvedené normy nebyl k dispozici; odborná validace pravidel nebyla provedena. Do repozitáře nejsou kopírovány placené texty, tabulky ani soukromá data. Veřejný katalog potvrzuje metadata, nikoli správnost návrhu podle normy.
 
 ## Registr redakcí
 
@@ -19,7 +19,7 @@ Kontrola veřejných oficiálních zdrojů: **30. 11. 2026**. Plný licencovaný
 | Účinky tepla / AFDD | [ČSN 33 2000-4-42 ed. 2:2012](https://csnonline.agentura-cas.cz/Detailnormy.aspx?k=89952) | Z1, Z2; bez univerzálního tvrzení o povinnosti AFDD |
 | Koupelny | [ČSN 33 2000-7-701 ed. 3:2025](https://csnonline.agentura-cas.cz/Detailnormy.aspx?k=521575) | Z1, Opr.1 (účinnost 1. 8. 2026); [ed. 2 souběžně do 6. 12. 2027](https://csnonline.agentura-cas.cz/Detailnormy.aspx?k=79175) |
 
-`norm-registry.js` je verzovaný snapshot. Datum projektu odlišné od dne ověření vyvolá požadavek nové kontroly; statická aplikace neslibuje živé sledování změn ani historicky úplné soubory. Ani přechodná souběžnost sama neurčuje, kterou redakci smí konkrétní projekt použít.
+`norm-registry.js` je verzovaný snapshot. Datum projektu mimo uvedené dny ověření vyvolá požadavek nové kontroly; statická aplikace neslibuje živé sledování změn ani historicky úplné soubory. Ani přechodná souběžnost sama neurčuje, kterou redakci smí konkrétní projekt použít.
 
 ## Dvě omezené podmínky z veřejných výkladů TNK 22
 
@@ -30,10 +30,10 @@ Jde o vyjádření vybraných expertů TNK 22 zveřejněná Agenturou. Nejsou ob
 
 ## Co skutečně počítá engine
 
-Čisté funkce čtou živé okruhy a výsledky LoadEngine. Žádná kopie zátěží, kabelů či fází není uložena do konfigurace přístrojů. 2N 7,2 kW je dvě větve při L–N, nikoli 7,2 kW mezi dvěma vodiči L–L. Proud ochrany se nesnižuje scénářem současnosti.
+Čisté funkce čtou živé okruhy a výsledky LoadEngine. Podklady uchovávají podpis posuzovaných vstupů. Změna přístroje, vedení nebo relevantních podmínek vyžaduje jejich nové ověření. 2N 7,2 kW je dvě větve při L–N, nikoli 7,2 kW mezi dvěma vodiči L–L. Proud ochrany se nesnižuje scénářem současnosti.
 
 Inženýrské porovnání uživatelských údajů zahrnuje pořadí Ib/In/Iz, zadanou vypínací schopnost proti proudu zkratu, zadaný čas a úbytek proti zadanému limitu, počet živých vodičů, společné odpojení, příslušnost N a součet zadaných unikajících proudů. Nejde o implementaci úplných normových vztahů. Koeficienty Iz, I₂, přípustné doby, maximální úbytek ani poměr unikajících proudů nejsou dosazeny jako normové konstanty. Uživatel musí doložit Iz po korekcích i projektové limity; samotné vyplnění hodnot neprovede odbornou validaci.
 
 Celkový výsledek je vždy **Nelze ověřit**, případně **Nevyhovuje** při nalezené závadě. Neexistuje cesta k celkovému zelenému potvrzení. Neznámé Zs / Ikz, síť, vnější vlivy, kabely, ochrana RCCB před nadproudy, koordinace SPD a případná AFDD, výchozí revize, PE/N svorky, tepelné ztráty a kompatibilita sestavy zůstávají explicitními podmínkami. Přepěťová ochrana v budově automaticky neznamená, že další ochrana není potřeba.
 
-Další rozšíření vyžaduje legální přístup k úplným aktuálním textům, záznam použitelného článku a podmínek, odbornou revizi a negativní/boundary testy. Předmětem tohoto vydání není certifikace, automatický konečný výběr B16/C16, katalog výrobků ani úplné dimenzování každého samostatného přívodu.
+Další rozšíření vyžaduje legální přístup k úplným aktuálním textům, záznam použitelného článku a podmínek, odbornou revizi a negativní/boundary testy. Katalogové náhledy Noark dokládají vlastnosti uvedeného objednacího kódu. Výběr konkrétní dvojice vyžaduje její tabulku koordinace pro posuzované napětí a předpokládaný zkrat. Pro ověření oteplení sestavy je nutný podklad pro konkrétní skříň, vybavení a podmínky montáže.

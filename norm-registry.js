@@ -1,6 +1,6 @@
 /* Veřejná metadata ČAS a omezené výklady TNK 22. Žádný licencovaný text. */
 const NormRegistry=(()=>{
- const checkedOn='2026-11-30',version=1;
+ const checkedOn='2026-12-02',version=2;
  const catalog=(id,edition,k,effective,amendments=[],extra={})=>({id,edition,url:'https://csnonline.agentura-cas.cz/Detailnormy.aspx?k='+k,effective,amendments,checkedOn,fullTextVerified:false,clause:null,evidence:'catalog',...extra});
  const sources=[
   catalog('internal','ČSN 33 2130 ed. 4:2024',520530,'2025-01-01',['Opr.1 (521266)']),
@@ -22,6 +22,6 @@ const NormRegistry=(()=>{
  const labels={pass:'Vyhovuje',fail:'Nevyhovuje',unknown:'Nelze ověřit'};
  function result(ruleId,sourceId,status,msg,inputs={},context={}){const s=get(sourceId);return {ruleId,ruleVersion:1,sourceId,checkedOn,applicability:sourceId==='lighting-rcd'?'Koncový světelný obvod v bytové instalaci':sourceId==='socket-rcd'?'Zásuvkové obvody v bytové instalaci':'Předběžné posouzení; použitelnost plného článku neověřena',edition:s?.edition??null,clause:s?.clause??null,evidence:s?.evidence??'engineering',fullTextVerified:false,status,msg,inputs,...context};}
  // Snapshot není automatická kontrola budoucích změn ani historický archiv.
- function dateCovered(date){return date===checkedOn;}
+ function dateCovered(date){return date==='2026-11-30'||date===checkedOn;}
  return {version,checkedOn,sources,get,labels,result,dateCovered};
 })();

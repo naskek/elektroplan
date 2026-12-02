@@ -122,6 +122,22 @@
    if(supply)el('p',container,'printPanelMeta','Samostatný přívod: '+supply.phases.map(p=>'L'+(p+1)).join(' + ')+' · '+(supply.mainA??'?')+' A/fázi · '+supply.earthing+' · '+(supply.confirmed?'zadáno uživatelem':'nepotvrzeno'));
    if(panelModel?.results.some(r=>r.status==='fail'))el('p',container,'printWarning','Návrh rozvaděče obsahuje závady. Vybrané přístroje nejsou potvrzené pro montáž.');
    for(const result of panelModel?.results.filter(r=>r.status==='fail')||[])el('p',container,'printWarning',result.msg);
+   if(panelModel?.saved){
+    const packing=panelModel.packing;
+    el('h4',container,'','Uspořádání DIN · '+packing.modules+' / '+packing.capacity+' modulů');
+    for(let i=0;i<packing.rows;i++){
+     const positions=packing.placements.filter(p=>p.row===i).sort((a,b)=>a.col-b.col);
+     el('p',container,'printPanelMeta','Řada '+(i+1)+' · '+(positions.map(p=>PanelEngine.mark(selected.find(d=>d.id===p.id))+' ['+fmt(p.col)+'–'+fmt(p.col+p.din)+' DIN]').join(' · ')||'volná'));
+    }
+    if(packing.unknown||packing.conflicts.length)el('p',container,'printWarning','Neznámé šířky: '+packing.unknown+' · kolize: '+packing.conflicts.length);
+    const rows=PanelEngine.engineeringRows([panelModel]);
+    const missing=new Set();
+    for(const [,c,d,status,message,source] of rows){
+     if(status===NormRegistry.labels.unknown&&source==='Podklad nedoložen'){missing.add(message.split(' · ')[0]);continue;}
+     el('p',container,'printPanelMeta',[c,d,status,message,source].filter(Boolean).join(' · '));
+    }
+    if(missing.size)el('p',container,'printWarning','Nelze ověřit bez dalších podkladů: '+[...missing].join(', ')+'. Úplný rozpis podle okruhů je v CSV.');
+   }
    const main=selected.find(d=>d.type==='SWITCH');
    const spd=selected.filter(d=>d.type==='SPD');
    const meta=el('p',container,'printPanelMeta');
