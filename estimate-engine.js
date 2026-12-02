@@ -45,7 +45,7 @@ const EstimateEngine=(()=>{
   const unrouted=circuits.filter(c=>{const cov=CircuitEngine.coverage(c,items);return !cov.routes.length||cov.remaining.length||c.applianceIds.some(id=>!cov.done.includes(map.get(id)?.connectionPointId));}).length;
   return {rows,shared,horizontalCable,unique:meters?shared.unique*meters:null,common:meters?shared.shared*meters:null,unrouted,staleRoutes:routes.filter(r=>routeStatus(r).length>0).length};
  }
- function panels(items,circuits,b,s){return items.filter(a=>a.type==='panel').map(p=>PanelEngine.evaluate(p,circuits,b));}
+ function panels(items,circuits,b,s,meters=null){const routes=PanelEngine.routeEvidence(items,meters);return items.filter(a=>a.type==='panel').map(p=>PanelEngine.evaluate(p,circuits,b,p.panelDesign,routes));}
  function bill(items,circuits,b,cables,panels,capacity,s){
   const rows=new Map();
   const add=(key,category,name,unit,qty,note='',complete=true)=>{if(qty===0&&complete&&!key.startsWith('manual:'))return;if(!rows.has(key))rows.set(key,{key,category,name,unit,qty:null,note,complete:true});const r=rows.get(key);r.complete=r.complete&&complete&&qty!==null;if(!complete&&!r.note.includes('neúpln'))r.note+=' · neúplný rozsah';if(qty!==null)r.qty=(r.qty??0)+qty;};
@@ -66,7 +66,8 @@ const EstimateEngine=(()=>{
    const excluded=p.devices.length-p.billDevices.length;
    if(p.results.some(r=>r.status==='fail'))add('panel:issues:'+p.id,'Materiál','Rozvaděč R-'+p.id+' – návrh obsahuje závady','soubor',null,'Kompletní sestavu nelze převzít. Zkontrolujte diagnostiku, chybějící ochrany a přívod.',false);
    if(excluded)add('panel:excluded:'+p.id,'Materiál','Rozvaděč R-'+p.id+' – nevyhovující přístroje nezahrnuty','soubor',null,excluded+' přístrojů vyřazeno kvůli závadám. Opravte návrh v konstruktoru.',false);
-   if(p.packing.conflicts.length||p.packing.insufficient||p.packing.unknown)add('panel:case:'+p.id,'Materiál','Skříň rozvaděče R-'+p.id+' – rozměry nelze určit','ks',null,'Chybí šířky nebo je rozložení v konfliktu',false);
+   if(p.results.some(r=>r.ruleId==='assembly.loss'&&r.status==='fail'))add('panel:case:'+p.id,'Materiál','Skříň rozvaděče R-'+p.id+' – překročen ztrátový výkon','ks',null,'Zadaná sestava překračuje doloženou schopnost skříně odvádět teplo.',false);
+   else if(p.packing.conflicts.length||p.packing.insufficient||p.packing.unknown)add('panel:case:'+p.id,'Materiál','Skříň rozvaděče R-'+p.id+' – rozměry nelze určit','ks',null,'Chybí šířky nebo je rozložení v konfliktu',false);
    else add('panel:case:'+p.id,'Materiál','Skříň rozvaděče R-'+p.id+' · '+p.packing.capacity+' DIN (předběžně)','ks',1,'Volné místo '+Math.round(p.design.reserveFraction*100)+' % · tepelné a konstrukční ověření, N/PE svorky a příslušenství chybí',false);
    if(p.results.some(r=>r.ruleId==='spd.assessment'))add('panel:spd-review:'+p.id,'Materiál','Přepěťová ochrana R-'+p.id+' – posouzení a koordinace','soubor',null,'Neznámá ochrana výše v síti neznamená, že SPD není potřebný',false);
    add('panel-work','Práce','Montáž a sestavení rozvaděče','ks',1,'Rozsah a cena ručně; návrh k ověření',false);
@@ -91,9 +92,14 @@ const EstimateEngine=(()=>{
    r={...r,autoQty,sources,manual,excluded:adjustment?.excluded===true,adjusted:Object.hasOwn(adjustment||{},'qty')};
    if(r.adjusted){r.qty=adjustment.qty;r.complete=false;r.note+=' · Ruční oprava množství: '+(adjustment.note||'bez odůvodnění')+'; původní množství '+(autoQty??'?')+' '+r.unit;}
    if(r.excluded)r.note+=' · Vyloučeno z mezisoučtu: '+(adjustment.note||'bez odůvodnění');
-   const source=s.priceSources?.[r.key],priceSource=source?.unit===r.unit?source:null;
+   const source=s.priceSources?.[r.key],origin=r.sources.find(o=>o.deviceId);
+   const product=origin&&panels.find(p=>p.id===origin.objectId)?.devices.find(d=>d.id===origin.deviceId)?.product;
+   const kvId=url=>url?.match(/-p(\d+)\/?(?:[?#].*)?$/i)?.[1];
+   const differentProduct=product&&source&&source.url!==product.url&&(!kvId(source.url)||kvId(source.url)!==kvId(product.url));
+   if(differentProduct)r.note+=' · Uložená cena patří k jinému odkazu na výrobek. Aktualizujte podklad KV Elektro.';
+   const priceSource=!differentProduct&&source?.unit===r.unit?source:null;
    const provenance=priceSource?' · Zadaná cena KV Elektro za 1 '+r.unit+'; '+priceSource.date+'; '+({included:'s DPH',excluded:'bez DPH',unknown:'DPH neurčeno'})[priceSource.vat]+'; '+priceSource.url:'';
-   return {...r,note:r.note+provenance,priceSource,price:Object.hasOwn(s.prices,r.key)?s.prices[r.key]:null};
+   return {...r,note:r.note+provenance,priceSource,price:!differentProduct&&Object.hasOwn(s.prices,r.key)?s.prices[r.key]:null};
   });
   // Souhrn používá konečná množství jednotlivých přístrojů a nevstupuje znovu do ceny.
   const apparatus=new Map(), byKey=new Map(out.map(r=>[r.key,r]));
