@@ -46,3 +46,12 @@ test('evaluation is deterministic, read-only and never changes cabling or phase 
 test('a 1P+N MCB cannot be mistaken for a two-phase breaker',()=>{const f=fixture(),d=dev(f,'circuit:13');d.type='MCB';d.poles='1P+N';d.rcdId='rcd:2';assert.ok(rule(evaluate(f),'poles').some(r=>r.deviceId===d.id&&r.status==='fail'));});
 
 test('a failed shared RCD excludes all its downstream MCBs from the material bill',()=>{const f=fixture();dev(f,'rcd:2').poles='1P';const m=evaluate(f);for(const id of ['rcd:2','circuit:10','circuit:11'])assert.ok(!m.billDevices.some(d=>d.id===id));});
+
+test('quantity summary across panels respects apparatus parameters, exclusions and independent prices',()=>{
+ const first=P.device('main','SWITCH'),second={...first},other={...first,id:'extra',rating:40};
+ const panels=[{id:1,devices:[first,other],billDevices:[first,other]},{id:2,devices:[second],billDevices:[second]}].map(p=>({...p,saved:true,results:[],packing:{capacity:12,conflicts:[]},design:{reserveFraction:.25}}));
+ const s=E.defaults();s.prices={'panel:1:main':40,'panel:2:main':60};s.adjustments={'panel:2:main':{qty:2},'panel:1:extra':{excluded:true}};
+ const bill=()=>E.bill([],[],{}, {rows:[],unrouted:0,unique:null},panels,{total:{}},s);
+ let result=bill();assert.equal(result.apparatus.length,1);assert.equal(result.apparatus[0].knownQty,3);assert.equal(result.apparatus[0].sources.length,2);assert.equal(result.priced,160);
+ delete s.adjustments['panel:1:extra'];s.adjustments['panel:2:main'].qty=null;result=bill();assert.equal(result.apparatus.length,2);assert.equal(result.apparatus[0].unknown,true);assert.equal(result.apparatus[0].knownQty,1);assert.equal(result.priced,40);
+});

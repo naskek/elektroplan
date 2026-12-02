@@ -147,6 +147,16 @@ function filteredBill(model){return model.bill.rows.filter(r=>{
  return (!billFilters.query||(r.name+' '+r.note).toLocaleLowerCase('cs').includes(billFilters.query.toLocaleLowerCase('cs')))&&(!billFilters.category||r.category===billFilters.category)&&(!billFilters.status||billStatus(r)===billFilters.status)&&(!billFilters.room||rooms.has(billFilters.room))&&(!billFilters.circuit||r.sources.some(s=>s.circuitIds.includes(Number(billFilters.circuit))))&&(!billFilters.panel||r.sources.some(s=>s.objectId===Number(billFilters.panel)||s.panelIds.includes(Number(billFilters.panel))));
 });}
 function billObject(id){const a=items.find(a=>a.id===id);if(!a)return;navigateWorkflow(a.type==='route'?'routes':'plan');selectObject(id);}
+function apparatusSummary(bill){
+ if(!bill.apparatus.length)return [];
+ return [['Přístroje podle zadaných parametrů (přehled celého projektu)','Počet (ks)','Rozvaděč / přístroj'],...bill.apparatus.map(g=>[g.name,g.unknown?(g.knownQty?fmt(g.knownQty)+' + ?':'Neznámé'):fmt(g.knownQty),g.sources.join(', ')])];
+}
+function renderApparatusSummary(host,bill,interactive){
+ const [head,...rows]=apparatusSummary(bill);if(!head)return;
+ const section=interactive?eDetails(host,'Souhrn přístrojů za všechny rozvaděče'):host;
+ const body=eTable(section,head);
+ for(const values of rows){const tr=eText(body,'tr','');for(const v of values)eText(tr,'td',v);}
+}
 function renderBillRows(host,model,rows=model.bill.rows,interactive=true){
  for(const category of ['Materiál','Práce']){
   eText(host,'h3',category);const body=eTable(host,['Položka / původ','Množství','Kč / jednotku','Částka']);body.parentElement.classList.add('billTable');
@@ -196,9 +206,9 @@ function updateEstimateViews(){
   eText(host,'p',model.bill.missingPrices+' pozic bez ceny · '+model.bill.unknownQty+' pozic s neznámým množstvím. Jde o mezisoučet; úplná cena zakázky není určena.','estimateStatus');
   if(model.cables.rows.some(c=>!c.complete)||model.cables.unrouted)eText(host,'p','Neúplný rozsah: metráže obsahují odhady; doplňte svislé délky, světelné zapojení a stavební trasy. Ochrana, příslušenství rozvaděče, rámečky a spotřební materiál vyžadují ověření.','warn');
   renderBillControls(host,model);renderBillRows(host,model,filteredBill(model));
-  estimatePanel(host,model);estimateAssumptions(host,true);
+  renderApparatusSummary(host,model.bill,true);estimatePanel(host,model);estimateAssumptions(host,true);
  }
 }
 function initEstimateUI(){
- $('exportEstimate').onclick=()=>{const model=estimateModel(),inventory=inventoryModel(model.resolver),q=x=>'"'+String(x??'Neznámé').replaceAll('"','""')+'"',rows=[['ElektroPlan – orientační výkaz; neúplný rozsah není konečná cena'],['Rezerva kabelu (%)',number('reserve')],['Soupis prvků podle místností'],['Místnost','Označení','Prvek','Parametry','Okruh'],...inventory.groups.flatMap(g=>InventoryEngine.sortEntries(g.entries,inventorySort).map(a=>[g.name,a.mark,a.name,a.detail||'',a.circuits.join(', ')])),[],['Kategorie','Položka','Jednotka','Množství','Kč/jednotku','Částka Kč','Úplnost množství','Zdroj / omezení','Stav','Výchozí množství','Zdrojové objekty'],...model.bill.rows.map(r=>[r.category,r.name,r.unit,r.qty,r.price,r.excluded||r.qty===null||r.price===null?null:r.qty*r.price,r.complete?'Úplné množství z modelu':'Neúplný rozsah',r.note,billStatus(r),r.autoQty,r.sources.map(s=>s.objectId!=null?'ID '+s.objectId+(s.deviceId?' / '+s.deviceId:''):'okruh '+s.circuitId).join(', ')]),['Oceněná část (mezisoučet)',model.bill.priced],['Neznámé ceny',model.bill.missingPrices],['Neznámá množství',model.bill.unknownQty],['Omezení','Hrubé délky nejsou fyzická trasa. Neznámé svislé části, ovládání světel, ochrana, SPD, rámečky a příslušenství vyžadují doplnění.']];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='elektroplan-zakazka.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),0);};
+ $('exportEstimate').onclick=()=>{const model=estimateModel(),inventory=inventoryModel(model.resolver),q=x=>'"'+String(x??'Neznámé').replaceAll('"','""')+'"',rows=[['ElektroPlan – orientační výkaz; neúplný rozsah není konečná cena'],['Rezerva kabelu (%)',number('reserve')],['Soupis prvků podle místností'],['Místnost','Označení','Prvek','Parametry','Okruh'],...inventory.groups.flatMap(g=>InventoryEngine.sortEntries(g.entries,inventorySort).map(a=>[g.name,a.mark,a.name,a.detail||'',a.circuits.join(', ')])),[],['Kategorie','Položka','Jednotka','Množství','Kč/jednotku','Částka Kč','Úplnost množství','Zdroj / omezení','Stav','Výchozí množství','Zdrojové objekty'],...model.bill.rows.map(r=>[r.category,r.name,r.unit,r.qty,r.price,r.excluded||r.qty===null||r.price===null?null:r.qty*r.price,r.complete?'Úplné množství z modelu':'Neúplný rozsah',r.note,billStatus(r),r.autoQty,r.sources.map(s=>s.objectId!=null?'ID '+s.objectId+(s.deviceId?' / '+s.deviceId:''):'okruh '+s.circuitId).join(', ')]),['Oceněná část (mezisoučet)',model.bill.priced],...apparatusSummary(model.bill),['Neznámé ceny',model.bill.missingPrices],['Neznámá množství',model.bill.unknownQty],['Omezení','Hrubé délky nejsou fyzická trasa. Neznámé svislé části, ovládání světel, ochrana, SPD, rámečky a příslušenství vyžadují doplnění.']];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='elektroplan-zakazka.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),0);};
 }

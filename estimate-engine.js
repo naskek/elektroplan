@@ -95,7 +95,22 @@ const EstimateEngine=(()=>{
    const provenance=priceSource?' · Zadaná cena KV Elektro za 1 '+r.unit+'; '+priceSource.date+'; '+({included:'s DPH',excluded:'bez DPH',unknown:'DPH neurčeno'})[priceSource.vat]+'; '+priceSource.url:'';
    return {...r,note:r.note+provenance,priceSource,price:Object.hasOwn(s.prices,r.key)?s.prices[r.key]:null};
   });
-  return {rows:out,priced:out.filter(r=>!r.excluded&&r.price!==null&&r.qty!==null).reduce((n,r)=>n+r.price*r.qty,0),missingPrices:out.filter(r=>!r.excluded&&r.price===null).length,unknownQty:out.filter(r=>!r.excluded&&r.qty===null).length,orphanAdjustments:Object.keys(s.adjustments||{}).filter(key=>!rows.has(key))};
+  // Souhrn používá konečná množství jednotlivých přístrojů a nevstupuje znovu do ceny.
+  const apparatus=new Map(), byKey=new Map(out.map(r=>[r.key,r]));
+  for(const panel of panels)for(const d of panel.billDevices||[]){
+   const row=byKey.get('panel:'+panel.id+':'+d.id);
+   if(!row||row.excluded)continue;
+   const parameters=[d.type,d.rating,d.poles,d.curve,d.breakingKA,d.deltaMA,d.rcdType,d.spdType,d.din,d.widthSource,d.commonTrip,d.switchesPen,d.product?.model,d.product?.code];
+   const signature=JSON.stringify(parameters);
+   if(!apparatus.has(signature)){
+    const details=[PanelEngine.describe(d),d.curve!=='unknown'?'char. '+d.curve:null,d.breakingKA!=null?d.breakingKA+' kA':null,d.spdType!=='unknown'?d.spdType:null,d.din!=null?d.din+' DIN'+(d.widthSource==='estimate'?' (odhad)':''):null,d.product?.code,d.commonTrip===true?'společné vypnutí':d.commonTrip===false?'bez společného vypnutí':null].filter(Boolean);
+    apparatus.set(signature,{name:details.join(' · '),knownQty:0,unknown:false,sources:[]});
+   }
+   const group=apparatus.get(signature);
+   if(row.qty===null)group.unknown=true;else group.knownQty+=row.qty;
+   group.sources.push('R-'+panel.id+' / '+PanelEngine.mark(d));
+  }
+  return {rows:out,apparatus:[...apparatus.values()],priced:out.filter(r=>!r.excluded&&r.price!==null&&r.qty!==null).reduce((n,r)=>n+r.price*r.qty,0),missingPrices:out.filter(r=>!r.excluded&&r.price===null).length,unknownQty:out.filter(r=>!r.excluded&&r.qty===null).length,orphanAdjustments:Object.keys(s.adjustments||{}).filter(key=>!rows.has(key))};
  }
  return {defaults,valid,validPriceSource,installTypes,validPointSpec,cables,panels,bill};
 })();

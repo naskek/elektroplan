@@ -219,7 +219,7 @@
   const inventory=document.getElementById('roomInventory');
   const bill=document.getElementById('estimateBill');
   if(inventory)estimate.append(readableClone(inventory));
-  if(bill){const full=document.createElement('div');eText(full,'p','Oceněná část (celý projekt): '+fmt(model.bill.priced)+' Kč');eText(full,'p','Mezisoučet; '+model.bill.missingPrices+' pozic bez ceny · '+model.bill.unknownQty+' pozic s neznámým množstvím.');renderBillRows(full,model,model.bill.rows,false);estimateAssumptions(full,false);estimate.append(readableClone(full));}
+  if(bill){const full=document.createElement('div');eText(full,'p','Oceněná část (celý projekt): '+fmt(model.bill.priced)+' Kč');eText(full,'p','Mezisoučet; '+model.bill.missingPrices+' pozic bez ceny · '+model.bill.unknownQty+' pozic s neznámým množstvím.');renderBillRows(full,model,model.bill.rows,false);renderApparatusSummary(full,model.bill,false);estimateAssumptions(full,false);estimate.append(readableClone(full));}
   el('p',estimate,'printWarning','Ceny a rozsah jsou orientační; neznámé položky a délky nejsou zahrnuty do konečné ceny.');
   // Hlavička patří na první skutečný list; jinak by A4 na šířku vytisklo prázdnou úvodní stránku.
   root.querySelector('.printSheet')?.prepend(header);
