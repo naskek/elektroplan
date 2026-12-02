@@ -67,7 +67,7 @@ const PanelEngine=(()=>{
   return result;
  }
  function engineeringRows(panels){
-  return panels.filter(p=>p.saved).flatMap(p=>p.records.map(r=>['R-'+p.id,r.circuitId?p.circuitMarks[r.circuitId]||String(r.circuitId):'',r.deviceId?mark(p.devices.find(d=>d.id===r.deviceId)):'',NormRegistry.labels[r.status],r.msg,r.inputs.source||(r.clause? r.edition+' čl. '+r.clause:'Podklad nedoložen')]));
+  return panels.filter(p=>p.saved).flatMap(p=>p.records.map(r=>['R-'+p.id,r.circuitId?p.circuitMarks[r.circuitId]||String(r.circuitId):'',r.deviceId?mark(p.devices.find(d=>d.id===r.deviceId)):'',NormRegistry.labels[r.status],r.msg,r.inputs.source||(r.clause?r.edition+' čl. '+r.clause:r.ruleId==='sources.date'?'Veřejný registr ČAS · '+NormRegistry.checkedOn:r.ruleId==='main.separate'?'Počet zvolených přístrojů v modelu':r.ruleId==='network'?'Zadaná síť a stav rozdělení PEN':'Podklad nedoložen')]));
  }
  const lineDefaults=()=>({iz:null,izNote:'',installation:'',temperature:null,grouping:'',zs:null,ikKA:null,disconnectS:null,maxDisconnectS:null,leakMA:null,leakBudgetMA:null,requiredRcdType:'unknown',neutralBar:'',cableNote:'',voltageDrop:null,maxVoltageDrop:null});
  function validLine(l){const def=lineDefaults();return plain(l)&&validEvidence(l.evidence,'line')&&Object.keys(l).every(k=>k==='evidence'||Object.hasOwn(def,k))&&['iz','temperature','zs','ikKA','disconnectS','maxDisconnectS','leakMA','leakBudgetMA','voltageDrop','maxVoltageDrop'].every(k=>l[k]===undefined||optional(l[k],k==='temperature'?-100:0))&&['izNote','installation','grouping','neutralBar','cableNote'].every(k=>l[k]===undefined||text(l[k]))&&(l.requiredRcdType===undefined||['unknown','AC','A','F','B','B+','other'].includes(l.requiredRcdType));}
@@ -126,7 +126,7 @@ const PanelEngine=(()=>{
   if(v.scope!=='dwelling-new')add('scope','internal','unknown','Existující instalace nebo jiný objekt: použitelnost pravidel musí posoudit odborník.');
   const lightingApplicable=v.scope==='dwelling-new'&&NormRegistry.dateCovered(v.projectDate);
   const earthing=v.supply?.earthing??b.settings.earthing;
-  add('network','earthing',earthing==='TN-C'?'fail':['TN-S','TN-C-S','TT'].includes(earthing)&&((earthing!=='TN-C-S')||v.network.penSeparated===true)?'pass':earthing==='TN-C-S'&&v.network.penSeparated===false?'fail':'unknown',earthing==='TN-C'?'Navržené chrániče nelze použít v části TN-C. PEN nesmí být spínán.':earthing==='TN-C-S'&&v.network.penSeparated===false?'Rozdělení PEN před chrániči není provedeno.':'Ověřte síť, místo rozdělení PEN, uzemnění a ochranné vodiče.',{earthing,penSeparated:v.network.penSeparated});
+  add('network','earthing',earthing==='TN-C'?'fail':['TN-S','TN-C-S','TT'].includes(earthing)&&((earthing!=='TN-C-S')||v.network.penSeparated===true)&&(v.supply?.confirmed??b.settings.confirmed)?'pass':earthing==='TN-C-S'&&v.network.penSeparated===false?'fail':'unknown',earthing==='TN-C'?'Navržené chrániče nelze použít v části TN-C. PEN nesmí být spínán.':earthing==='TN-C-S'&&v.network.penSeparated===false?'Rozdělení PEN před chrániči není provedeno.':'Dílčí kontrola zadané sítě a rozdělení PEN. Uzemnění a kontinuita ochranných vodičů se ověřují samostatně.',{earthing,penSeparated:v.network.penSeparated});
   if(!v.network.feedCable||!v.network.upstreamProtection)add('feed.inputs','overcurrent','unknown','Chybí parametry přívodního kabelu / nadřazené ochrany.');
   for(const d of devices){
    if(['MCB','RCBO'].includes(d.type)&&d.circuitIds.length!==1)fail('device.members','Jistič nebo jističochránič musí patřit právě jednomu okruhu.',d);
@@ -176,7 +176,7 @@ const PanelEngine=(()=>{
    const corrected=factors.every(n=>n>0)?factors.reduce((a,n)=>a*n,1):null;
    const iz=l.iz===null?corrected:corrected===null?l.iz:Math.min(l.iz,corrected);
    const documentedIz=(corrected!==null||l.izNote)&&l.installation&&l.grouping&&l.temperature!==null;
-   add('ib-in-iz','overcurrent',d.rating!==null&&ib!==null&&ib>d.rating||d.rating!==null&&iz!==null&&d.rating>iz?'fail':completeLoad&&d.rating!==null&&iz!==null&&documentedIz?'pass':'unknown','Porovnání Ib ≤ In ≤ Iz: '+(ib??'?')+' / '+(d.rating??'?')+' / '+(iz??'?')+' A. '+(corrected!==null?'Iz po zadaných korekcích: '+corrected+' A. ':'')+'Úplná nadproudová ochrana vyžaduje další ověření.',{ib,in:d.rating,iz,corrected,factors,source:le?.source||l.izNote},{...ctx,deviceId:d.id});
+   add('ib-in-iz','overcurrent',d.rating!==null&&ib!==null&&ib>d.rating||d.rating!==null&&iz!==null&&d.rating>iz?'fail':completeLoad&&d.rating!==null&&iz!==null&&documentedIz?'pass':'unknown','Porovnání Ib ≤ In ≤ Iz: '+[ib,d.rating,iz].map(n=>n==null?'?':Number(n.toPrecision(5)).toLocaleString('cs-CZ')).join(' / ')+' A. '+(corrected!==null?'Iz po zadaných korekcích: '+corrected+' A. ':'')+'Úplná nadproudová ochrana vyžaduje další ověření.',{ib,in:d.rating,iz,corrected,factors,source:le?.source||l.izNote},{...ctx,deviceId:d.id});
    const both=de&&le?de.source+' / '+le.source:'';
    const branchCtx={...ctx,deviceId:d.id};
    const loopFault=(earthing==='TN-S'||earthing==='TN-C-S'&&v.network.penSeparated===true)&&l.zs>0&&le?.minV>0?le.minV/l.zs:null;
@@ -190,7 +190,7 @@ const PanelEngine=(()=>{
    check('motor.start','Rozběh / mez bez vybavení pro stejnou dobu',field(le,'startA'),field(le,'noTripA'),'A',le?.source,branchCtx);
    check('selectivity.limit','Předpokládaný zkrat / mez selektivity podle tabulky dvojice',ik>0?ik:null,field(de,'selectKA'),'kA',de?.source&&v.network.upstreamProtection.trim()&&de.source,branchCtx);
 
-   add('breaking-capacity','overcurrent',ik>0&&d.breakingKA!==null?(d.breakingKA>=ik?'pass':'fail'):'unknown','Porovnání zadané vypínací schopnosti a proudu zkratu; nutno ověřit koordinaci a parametry přístroje.',{ikKA:ik,breakingKA:d.breakingKA},{...ctx,deviceId:d.id});
+   add('breaking-capacity','overcurrent',ik>0&&d.breakingKA!==null?(d.breakingKA<ik?'fail':le?.source&&(de?.source||d.product?.technicalUrl)?'pass':'unknown'):'unknown','Porovnání zadané vypínací schopnosti a proudu zkratu; nutno ověřit koordinaci a parametry přístroje.',{ikKA:ik,breakingKA:d.breakingKA,source:[le?.source,de?.source||d.product?.technicalUrl].filter(Boolean).join(' / ')},{...ctx,deviceId:d.id});
    add('line.full-verification','overcurrent','unknown','Nutné odborné ověření I₂, tepelné odolnosti, rozběhu, selektivity, N/PE, kabelu a vnějších vlivů; článek plného textu neověřen.',{cable:c.cable,cableNote:l.cableNote},ctx);
    const measuredDrop=le?.sourceV>0&&le?.endV>0?100*(le.sourceV-le.endV)/le.sourceV:null;
    check('voltage-drop','Úbytek napětí / zadaná mez',l.voltageDrop==null?measuredDrop:Math.max(l.voltageDrop,measuredDrop??0),l.maxVoltageDrop,'%',le?.source,ctx);
