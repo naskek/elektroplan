@@ -132,8 +132,10 @@
     if(packing.unknown||packing.conflicts.length)el('p',container,'printWarning','Neznámé šířky: '+packing.unknown+' · kolize: '+packing.conflicts.length);
     const rows=PanelEngine.engineeringRows([panelModel]);
     const missing=new Set();
-    for(const [,c,d,status,message,source] of rows){
-     if(status===NormRegistry.labels.unknown&&source==='Podklad nedoložen'){missing.add(message.split(' · ')[0]);continue;}
+    for(const [i,[,c,d,status,message,source]] of rows.entries()){
+     const inputs=panelModel.records[i].inputs;
+     const hasQuantity=[inputs.actual,inputs.limit,inputs.ib,inputs.iz,inputs.ikKA,inputs.breakingKA].some(Number.isFinite);
+     if(status===NormRegistry.labels.unknown&&source==='Podklad nedoložen'&&!hasQuantity){missing.add(message.split(' · ')[0]);continue;}
      el('p',container,'printPanelMeta',[c,d,status,message,source].filter(Boolean).join(' · '));
     }
     if(missing.size)el('p',container,'printWarning','Nelze ověřit bez dalších podkladů: '+[...missing].join(', ')+'. Úplný rozpis podle okruhů je v CSV.');
